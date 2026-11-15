@@ -10,6 +10,8 @@
   <script>
     document.write('<script src="./activity_data.js?ts=' + Date.now() + '"><\/script>');
     document.write('<script src="./sleep_data.js?ts=' + Date.now() + '"><\/script>');
+    document.write('<script src="./apple_health_extra_data.js?ts=' + Date.now() + '"><\/script>');
+    document.write('<script src="./workout_data.js?ts=' + Date.now() + '"><\/script>'); 
   </script>
 </head>
 <body data-page="activity">
@@ -25,15 +27,64 @@
 
     <h1>Apple Health</h1>
     <div class="sub">Steps, exercise, sleep, resting heart rate and glucose, synced from your Apple Health app — same three-month comparison as Blood Pressure.</div>
+    <div id="ah-refresh" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 16px;">
+      <button id="ah-refresh-btn" type="button" style="padding:8px 18px;border-radius:999px;border:1px solid #38bdf8;background:#38bdf8;color:#0b1220;font-size:13px;font-weight:700;cursor:pointer;">⟳ Refresh from Apple Health</button>
+      <span id="ah-refresh-status" style="font-size:13px;opacity:.8;">Last synced Oct 28, 2026</span>
+    </div>
+    <script>
+    (function () {
+      var btn = document.getElementById('ah-refresh-btn');
+      var st = document.getElementById('ah-refresh-status');
+      if (!btn || !st) return;
+      var fmtD = function (s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+      var today = new Date().toISOString().slice(0, 10);
+      var requestedAt = null, timer = null;
+      function showStatus(s) {
+        if (!s) return;
+        if (s.pending) { st.textContent = 'Refreshing from Apple Health…'; return; }
+        if (s.error) { st.textContent = 'Refresh failed: ' + s.error + ' — tap Refresh to try again.'; return; }
+        if (s.last_synced) st.textContent = 'Last synced ' + fmtD(s.last_synced) + (s.last_synced === today ? ' (today, partial)' : '');
+      }
+      function fetchStatus() {
+        return fetch('./apple_health_status.json?ts=' + Date.now()).then(function (r) { return r.json(); }).catch(function () { return null; });
+      }
+      function poll() {
+        fetchStatus().then(function (s) {
+          showStatus(s);
+          if (s && !s.pending && requestedAt && s.completed_at && Date.parse(s.completed_at) >= Date.parse(requestedAt)) {
+            clearInterval(timer); timer = null;
+            if (!s.error) { st.textContent = 'Updated ✓ ' + fmtD(s.last_synced) + ' — reloading…'; setTimeout(function () { window.location.reload(); }, 900); }
+            else { btn.disabled = false; btn.textContent = '⟳ Refresh from Apple Health'; }
+          }
+        });
+      }
+      fetchStatus().then(showStatus);
+      btn.addEventListener('click', function () {
+        if (window.location.protocol === 'file:') { st.textContent = 'Open the served page (not the file) to refresh.'; return; }
+        btn.disabled = true; btn.textContent = 'Refresh requested…';
+        fetch('/api/apple-health/request-refresh', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j.ok) { st.textContent = 'Could not start the refresh — try again.'; btn.disabled = false; btn.textContent = '⟳ Refresh from Apple Health'; return; }
+          requestedAt = j.requested_at;
+          st.textContent = 'Refresh requested — checking every 20 seconds…';
+          if (!timer) timer = setInterval(poll, 20000);
+          setTimeout(poll, 5000);
+        }).catch(function () {
+          st.textContent = 'Could not reach the server — try again.';
+          btn.disabled = false; btn.textContent = '⟳ Refresh from Apple Health';
+        });
+      });
+    })();
+    </script>
     <section id="activity-comparison" aria-label="Activity three-month comparison"></section>
     <section id="sleep-comparison" aria-label="Sleep three-month comparison"></section>
     <section id="resting-comparison" aria-label="Resting heart rate three-month comparison"></section>
     <section id="glucose-comparison" aria-label="Blood glucose three-month comparison"></section>
     <section id="recent-days" aria-label="Last 14 days"></section>
     <section id="recent-nights" aria-label="Last 14 nights"></section>
+    <section id="more-apple-health" aria-label="More from Apple Health"></section>
   </div>
 
-  <script src="./activity_comparison.js?v=20261014"></script>
+  <script src="./activity_comparison.js?v=20261028"></script>
   <script src="./static/js/shell.js"></script>
 </body>
 </html>

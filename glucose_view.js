@@ -1,5 +1,6 @@
 /* Glucose page — Dexcom Clarity export data (window.GLUCOSE_DATA).
-   Sections: window stats pills, Time in Range, AGP chart, day explorer
+   Sections: window stats pills, Time in Range, AGP chart, 7-day balance,
+   dose journey (weekly tracking grouped by Mounjaro dose), day explorer
    with insulin / meal markers, and an hour-by-day heatmap. */
 (function (root) {
   const D = root.GLUCOSE_DATA || null;
@@ -256,6 +257,11 @@
     const Y = v => PT + (1 - (v - mn) / (mx - mn)) * (H - PT - PB);
     const dlab = ['S', 'S', 'M', 'T', 'W', 'T', 'F'];
     let g = '';
+    if (!isBars) {
+      const tTop = Math.max(PT, Math.min(H - PB, Y(180)));
+      const tBot = Math.max(PT, Math.min(H - PB, Y(70)));
+      if (tBot - tTop > 2) g += '<rect x="' + PL + '" y="' + tTop.toFixed(1) + '" width="' + (W - PL - PR) + '" height="' + (tBot - tTop).toFixed(1) + '" fill="rgba(52,211,153,.10)"/>';
+    }
     [mn, (mn + mx) / 2, mx].forEach(v => {
       g += '<line x1="' + PL + '" y1="' + Y(v).toFixed(1) + '" x2="' + (W - PR) + '" y2="' + Y(v).toFixed(1) + '" stroke="rgba(255,255,255,.09)"/>'
         + '<text x="' + (PL - 5) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end" font-size="8.5" fill="rgba(255,255,255,.55)">' + Math.round(v) + '</text>';
@@ -279,7 +285,7 @@
       g += '<path d="' + d.trim() + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round"/>';
       vals.forEach((v, i) => { if (v != null) g += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="3" fill="' + color + '"/>'; });
     }
-    return '<div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:10px 8px 4px;">'
+    return '<div style="background:#0d1626;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:10px 8px 4px;">'
       + '<div style="font-size:12px;font-weight:700;margin-bottom:2px;">' + title + '</div>'
       + '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' + g + '</svg></div>';
   }
@@ -294,22 +300,18 @@
     s += '<div class="bp-method" style="margin-top:8px;">Glucose panels in mg/dL · Humalog in units. Each panel scales to its own range. Gaps mean no reading that day.</div>';
     return s;
   }
-  function weekPillsHTML(offset) {
-    const dates = getWeekDates(offset);
-    if (!dates.length) return '';
-    const maxOff = getMaxWeekOffset();
-    const minsOf = t => { const a = String(t).split(':'); return (+a[0]) * 60 + (+a[1] || 0); };
-    const closestAt = (pts, target) => {
-      let best = null, bd = 1e9;
-      (pts || []).forEach(p => {
-        const v = p[1];
-        if (typeof v !== 'number' || !isFinite(v)) return;
-        const dd = Math.abs(minsOf(p[0]) - target);
-        if (dd < bd) { bd = dd; best = v; }
-      });
-      return bd <= 240 ? Math.round(best) : null;
-    };
-    const rows = dates.map(d => {
+  function minsOf(t) { const a = String(t).split(':'); return (+a[0]) * 60 + (+a[1] || 0); }
+  function peakInWindow(pts, target, halfWin) {
+    let best = null;
+    (pts || []).forEach(p => {
+      const v = p[1];
+      if (typeof v !== 'number' || !isFinite(v)) return;
+      if (Math.abs(minsOf(p[0]) - target) <= halfWin && (best === null || v > best)) best = v;
+    });
+    return best == null ? null : Math.round(best);
+  }
+  function buildWeekRows(dates) {
+    return dates.map(d => {
       const t = D.traces[d] || {};
       const gv = (t.g || []).map(p => p[1]).filter(v => typeof v === 'number' && isFinite(v));
       const avgG = gv.length ? gv.reduce((a, b) => a + b, 0) / gv.length : null;
@@ -319,8 +321,97 @@
       const humalog = (t.ins || []).filter(e => !String(e[2] || '').toLowerCase().startsWith('long')).reduce((a, e) => a + (Number(e[1]) || 0), 0);
       const gpts = t.g || [];
       return { d, avgG, carbs, humalog, hasMeal, hasIns,
-        fasting: closestAt(gpts, 420), onePm: closestAt(gpts, 780), eightPm: closestAt(gpts, 1200) };
+        fasting: peakInWindow(gpts, 420, 90), onePm: peakInWindow(gpts, 780, 90), eightPm: peakInWindow(gpts, 1200, 90) };
     });
+  }
+  function trendSVG(title, vals, labels, color, isBars, markerIdx, markerLabel) {
+    const n = vals.length;
+    const nums = vals.filter(v => v != null);
+    if (nums.length < 2) return '<div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:10px;"><div style="font-size:12px;font-weight:700;">' + title + '</div><div style="opacity:.4;font-size:12px;padding:16px 0;text-align:center;">not enough data</div></div>';
+    const W = 640, H = 150, PL = 38, PR = 12, PT = 12, PB = 24;
+    let mn = Math.min.apply(null, nums), mx = Math.max.apply(null, nums);
+    if (isBars) { mn = 0; if (mx <= 0) mx = 1; mx = mx * 1.18; }
+    else { if (mx - mn < 1e-9) { mn -= 1; mx += 1; } const pd = (mx - mn) * 0.15; mn -= pd; mx += pd; }
+    const X = i => PL + (n <= 1 ? 0.5 : i / (n - 1)) * (W - PL - PR);
+    const Y = v => PT + (1 - (v - mn) / (mx - mn)) * (H - PT - PB);
+    let g = '';
+    if (!isBars) {
+      const tTop = Math.max(PT, Math.min(H - PB, Y(180)));
+      const tBot = Math.max(PT, Math.min(H - PB, Y(70)));
+      if (tBot - tTop > 2) g += '<rect x="' + PL + '" y="' + tTop.toFixed(1) + '" width="' + (W - PL - PR) + '" height="' + (tBot - tTop).toFixed(1) + '" fill="rgba(52,211,153,.10)"/>';
+    }
+    [mn, (mn + mx) / 2, mx].forEach(v => {
+      g += '<line x1="' + PL + '" y1="' + Y(v).toFixed(1) + '" x2="' + (W - PR) + '" y2="' + Y(v).toFixed(1) + '" stroke="rgba(255,255,255,.09)"/>'
+        + '<text x="' + (PL - 5) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end" font-size="8.5" fill="rgba(255,255,255,.55)">' + Math.round(v) + '</text>';
+    });
+    const step = Math.max(1, Math.ceil(n / 7));
+    for (let i = 0; i < n; i += step) {
+      g += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="8.5" fill="rgba(255,255,255,.55)">' + labels[i] + '</text>';
+    }
+    if (markerIdx >= 0 && markerIdx < n) {
+      const mxp = X(markerIdx);
+      g += '<line x1="' + mxp.toFixed(1) + '" y1="' + PT + '" x2="' + mxp.toFixed(1) + '" y2="' + (H - PB) + '" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5,4" opacity=".85"/>'
+        + '<text x="' + (mxp + 5).toFixed(1) + '" y="' + (PT + 11) + '" font-size="9" font-weight="700" fill="#fbbf24">' + markerLabel + '</text>';
+    }
+    if (isBars) {
+      const bw = (W - PL - PR) / n * 0.55;
+      vals.forEach((v, i) => {
+        if (v == null) return;
+        g += '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + Y(v).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1.5, Y(mn) - Y(v)).toFixed(1) + '" rx="2" fill="' + color + '" opacity=".8"/>';
+      });
+    } else {
+      let d = '', started = false;
+      vals.forEach((v, i) => {
+        if (v == null) { started = false; return; }
+        d += (started ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1) + ' ';
+        started = true;
+      });
+      g += '<path d="' + d.trim() + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round"/>';
+      vals.forEach((v, i) => { if (v != null) g += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="2.5" fill="' + color + '"/>'; });
+    }
+    return '<div style="background:#0d1626;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:10px 8px 4px;">'
+      + '<div style="font-size:12px;font-weight:700;margin-bottom:2px;">' + title + '</div>'
+      + '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' + g + '</svg></div>';
+  }
+  function weekTrendHTML() {
+    const maxOff = getMaxWeekOffset();
+    const nWeeks = Math.min(26, maxOff + 1);
+    const weeks = [];
+    for (let off = nWeeks - 1; off >= 0; off--) {
+      const ds = getWeekDates(off);
+      if (!ds.length) continue;
+      const rs = buildWeekRows(ds);
+      const avg = k => {
+        const vs = rs.map(r => r[k]).filter(v => v != null);
+        return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
+      };
+      const hum = rs.filter(r => r.hasIns);
+      weeks.push({
+        label: fmtDs(ds[0]),
+        fasting: avg('fasting'), onePm: avg('onePm'), eightPm: avg('eightPm'), avgG: avg('avgG'),
+        humalog: hum.length ? hum.reduce((a, r) => a + r.humalog, 0) / hum.length : null,
+        dose: ds[0] >= '2026-10-17' ? 7.5 : 5
+      });
+    }
+    let markerIdx = -1;
+    weeks.forEach((w, i) => { if (w.dose === 7.5 && (i === 0 || weeks[i - 1].dose !== 7.5)) markerIdx = i; });
+    const col = k => weeks.map(w => w[k]);
+    const labs = weeks.map(w => w.label);
+    let s = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;">';
+    s += trendSVG('Fasting glucose (weekly avg)', col('fasting'), labs, '#38bdf8', false, markerIdx, '7.5 mg');
+    s += trendSVG('1 PM glucose (weekly avg)', col('onePm'), labs, '#a78bfa', false, markerIdx, '7.5 mg');
+    s += trendSVG('8 PM glucose (weekly avg)', col('eightPm'), labs, '#f472b6', false, markerIdx, '7.5 mg');
+    s += trendSVG('Humalog per day (weekly avg)', col('humalog'), labs, '#fbbf24', true, markerIdx, '7.5 mg');
+    s += trendSVG('Avg glucose (weekly avg)', col('avgG'), labs, '#34d399', false, markerIdx, '7.5 mg');
+    s += '</div>';
+    s += '<div class="bp-method" style="margin-top:8px;">Week-by-week averages, Saturday to Friday, last ' + weeks.length + ' weeks. Gold dashed line marks the 5 mg \u2192 7.5 mg dose increase on Oct 17.</div>';
+    return s;
+  }
+  function weekPillsHTML(offset) {
+    const dates = getWeekDates(offset);
+    if (!dates.length) return '';
+    const maxOff = getMaxWeekOffset();
+    const rows = buildWeekRows(dates);
     const avgOf = (key, flag) => {
       const vs = rows.filter(r => r[flag]).map(r => r[key]).filter(v => v != null);
       return vs.length ? { v: vs.reduce((a, b) => a + b, 0) / vs.length, n: vs.length } : null;
@@ -338,14 +429,16 @@
     s += pill('Avg glucose', g ? Math.round(g.v) : '\u2013', 'mg/dL', g ? `avg of ${g.n} day${g.n > 1 ? 's' : ''}` : 'no readings', 'g-p-total');
     s += `</div>`;
     const vwBtn = (id, lab, active) => `<button id="${id}" type="button" style="padding:7px 18px;border-radius:999px;border:1px solid ${active ? '#38bdf8' : 'rgba(255,255,255,.18)'};background:${active ? '#38bdf8' : 'rgba(255,255,255,.05)'};color:${active ? '#0b1220' : '#cfe3f5'};font-size:13px;font-weight:700;cursor:pointer;">${lab}</button>`;
-    s += `<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin:0 0 10px;">${vwBtn('wv-table', 'Table', curWeekView !== 'graph')}${vwBtn('wv-graph', 'Graph', curWeekView === 'graph')}</div>`;
+    s += `<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin:0 0 10px;">${vwBtn('wv-table', 'Table', curWeekView === 'table')}${vwBtn('wv-graph', 'Graph', curWeekView === 'graph')}${vwBtn('wv-trend', 'Trend', curWeekView === 'trend')}</div>`;
     s += `<div style="background:linear-gradient(135deg,rgba(139,92,246,.28),rgba(56,189,248,.28));border:1px solid rgba(139,92,246,.45);border-radius:20px;padding:14px 18px 10px 18px;margin:0 auto 10px;max-width:900px;">`;
     s += `<div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:10px;">`;
     s += `<button id="wk-prev" type="button"${offset >= maxOff ? ' disabled' : ''} aria-label="Previous week" style="width:32px;height:32px;flex:none;border-radius:999px;border:none;background:#38bdf8;color:#0b1220;font-size:16px;font-weight:700;line-height:1;cursor:${offset >= maxOff ? 'default' : 'pointer'};opacity:${offset >= maxOff ? '.35' : '1'};box-shadow:0 2px 10px rgba(56,189,248,.45);">←</button>`;
     s += `<div style="font-size:14px;font-weight:700;text-align:center;">${weekLabel}${mounjaroBadge(dates[0])}</div>`;
     s += `<button id="wk-next" type="button"${offset <= 0 ? ' disabled' : ''} aria-label="Next week" style="width:32px;height:32px;flex:none;border-radius:999px;border:none;background:#38bdf8;color:#0b1220;font-size:16px;font-weight:700;line-height:1;cursor:${offset <= 0 ? 'default' : 'pointer'};opacity:${offset <= 0 ? '.35' : '1'};box-shadow:0 2px 10px rgba(56,189,248,.45);">→</button>`;
     s += `</div>`;
-    if (curWeekView === 'graph') { s += weekGraphHTML(rows); } else {
+    if (curWeekView === 'graph') { s += weekGraphHTML(rows); }
+    else if (curWeekView === 'trend') { s += weekTrendHTML(); }
+    else {
     const cellB = 'border-bottom:1px solid rgba(255,255,255,.10);';
     const cellV = 'border-right:1px solid rgba(255,255,255,.05);';
     const thS = 'font-size:11px;font-weight:700;opacity:.85;padding:8px 6px;line-height:1.35;';
@@ -368,8 +461,159 @@
     s += `<div class="bp-method" style="margin-top:10px;">Basal holds steady around 33 u/day, so it's left out \u2014 Humalog is the part that moves with your meals.</div>`;
     s += `<div class="bp-method" style="margin-top:8px;">Mounjaro 7.5 mg every Saturday \u2014 increased from 5 mg on Oct 17. Humalog needs tend to climb toward end of week.</div>`;
     s += `<div class="bp-method" style="margin-top:8px;">Mounjaro's ~5-day half-life means Thursday–Friday readings show your body as the dose wears off — compare them against Saturday–Monday to see the pattern.</div>`;
+    s += `<div class="bp-method" style="margin-top:8px;opacity:.75;">Fasting, 1 PM and 8 PM show the peak glucose in a 3-hour window around each time (5:30–8:30 AM, 11:30 AM–2:30 PM, 6:30–9:30 PM), so spikes are never missed.</div>`;
     s += `<div class="bp-method" style="margin-top:8px;opacity:.65;">Don't change your treatments without talking to your doctor.</div></div>`;
     return s;
+  }
+  /* ---- Dose journey: weekly tracking grouped by Mounjaro dose ----
+     Dose changes land on Saturdays, which is also the Sat–Fri week start,
+     so every week belongs to exactly one dose. GMI is a ~90-day number:
+     the table shows the trailing 90-day GMI ending each week, and only
+     once a full 90 days of data trail that week — earlier weeks show –.
+     Humalog/day = the week's total fast-acting insulin ÷ days with data. */
+  const DOSE_STARTS = [['2.5', '2026-04-24'], ['5', '2026-06-24'], ['7.5', '2026-10-17']];
+  function doseOf(dateStr) {
+    let dose = null;
+    DOSE_STARTS.forEach(([d, s]) => { if (dateStr >= s) dose = d; });
+    return dose;
+  }
+  function firstSatOnOrAfter(dateStr) {
+    const d = new Date(dateStr + 'T12:00:00');
+    while (d.getDay() !== 6) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  function gmiOf(meanGlucose) { return 3.31 + 0.02392 * meanGlucose; }
+  /* Yellow deepens as the dose rises: 2.5 pale, 5 medium, 7.5 deep. */
+  function doseYellow(dose) {
+    if (dose === '7.5') return { bg: '#f59e0b', fg: '#231a03' };
+    if (dose === '5') return { bg: '#fcd34d', fg: '#231a03' };
+    return { bg: '#fef3c7', fg: '#231a03' };
+  }
+  function doseBadge(dose) {
+    const c = doseYellow(dose);
+    return `<span style="display:inline-block;font-size:11px;font-weight:700;color:${c.fg};background:${c.bg};border-radius:999px;padding:2px 9px;white-space:nowrap;">Mounjaro ${dose} mg</span>`;
+  }
+  let curDoseView = 'table';
+  function doseJourneyHTML() {
+    const days = (D.days || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+    if (!days.length) return '';
+    const lastDate = days[days.length - 1].date;
+    const weeks = [];
+    let cur = null;
+    days.forEach(d => {
+      const sat = dateKey(saturdayOf(d.date));
+      if (!cur || cur.sat !== sat) { cur = { sat, dates: [] }; weeks.push(cur); }
+      cur.dates.push(d);
+    });
+    const weekStats = weeks.map(w => {
+      const present = w.dates.filter(d => d.n > 0);
+      const n = present.reduce((s, d) => s + d.n, 0);
+      const avg = n ? present.reduce((s, d) => s + d.avg * d.n, 0) / n : null;
+      const hum = present.length ? present.reduce((s, d) => s + (Number(d.insulin_fast) || 0), 0) / present.length : null;
+      const fri = new Date(w.sat + 'T12:00:00'); fri.setDate(fri.getDate() + 6);
+      const friKey = dateKey(fri);
+      const inProgress = friKey > lastDate;
+      const dose = doseOf(w.sat);
+      let weekNo = null;
+      if (dose) {
+        const firstSat = firstSatOnOrAfter(DOSE_STARTS.find(x => x[0] === dose)[1]);
+        weekNo = Math.round((new Date(w.sat + 'T12:00:00') - firstSat) / 604800000) + 1;
+      }
+      const end = new Date(w.dates[w.dates.length - 1].date + 'T12:00:00');
+      const start90 = new Date(end); start90.setDate(start90.getDate() - 89);
+      const trail = days.filter(d => d.date >= dateKey(start90) && d.date <= w.dates[w.dates.length - 1].date && d.n > 0);
+      let gmi = null, gmiEnd = null;
+      if (trail.length >= 90) {
+        const tn = trail.reduce((s, d) => s + d.n, 0);
+        gmi = gmiOf(trail.reduce((s, d) => s + d.avg * d.n, 0) / tn);
+        gmiEnd = w.dates[w.dates.length - 1].date;
+      }
+      return { sat: w.sat, fri: friKey, inProgress, dose, weekNo, avg, hum, gmi, gmiEnd, ndays: present.length };
+    });
+    const cardS = 'background:#0d1626;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px 14px;';
+    const rowS = 'font-size:13px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.07);';
+    const cards = DOSE_STARTS.map(([dose, start]) => {
+      const ds = days.filter(d => doseOf(d.date) === dose);
+      const doseWeeks = weekStats.filter(w => w.dose === dose);
+      const dc = doseYellow(dose);
+      if (!ds.length) {
+        return `<div style="${cardS}border-top:4px solid ${dc.bg};"><div style="font-size:14px;font-weight:800;">Mounjaro ${dose} mg</div>`
+          + `<div style="font-size:12px;opacity:.6;margin-top:6px;">No CGM days in the current ~120-day window — this dose predates the export.</div></div>`;
+      }
+      const n = ds.reduce((s, d) => s + d.n, 0);
+      const avg = ds.reduce((s, d) => s + d.avg * d.n, 0) / n;
+      const hum = ds.reduce((s, d) => s + (Number(d.insulin_fast) || 0), 0) / ds.length;
+      const lastW = doseWeeks[doseWeeks.length - 1];
+      const gmiLine = lastW && lastW.gmi != null
+        ? `Trailing 90-day GMI <b>${lastW.gmi.toFixed(1)}%</b> · ending ${fmtDs(lastW.gmiEnd)}`
+        : 'Trailing 90-day GMI — not yet 90 days of data';
+      const soFar = dose === '7.5' ? ' · so far' : '';
+      return `<div style="${cardS}border-top:4px solid ${dc.bg};"><div style="font-size:14px;font-weight:800;">Mounjaro ${dose} mg</div>`
+        + `<div style="font-size:12px;opacity:.75;margin:4px 0 8px;">${doseWeeks.length} week${doseWeeks.length > 1 ? 's' : ''}${soFar} · ${ds.length} days of CGM</div>`
+        + `<div style="${rowS}">Avg glucose <b>${Math.round(avg)} mg/dL</b></div>`
+        + `<div style="${rowS}">Humalog <b>${hum.toFixed(1)} u/day</b></div>`
+        + `<div style="${rowS}border-bottom:none;">${gmiLine}</div></div>`;
+    }).join('');
+    const cellB = 'border-bottom:1px solid rgba(255,255,255,.10);';
+    const cellV = 'border-right:1px solid rgba(255,255,255,.05);';
+    const thS = 'font-size:11px;font-weight:700;opacity:.85;padding:8px 6px;line-height:1.35;';
+    const tdS = 'font-size:13px;padding:9px 8px;';
+    const dash = '<span style="opacity:.35;">-</span>';
+    let rows = '';
+    weekStats.slice().reverse().forEach(w => {
+      rows += `<tr><td style="${tdS}font-weight:600;white-space:nowrap;text-align:left;${cellB}${cellV}">${fmtDs(w.sat)} – ${fmtDs(w.fri)}${w.inProgress ? ' <span style="display:inline-block;font-size:10px;font-weight:700;color:#231a03;background:#fbbf24;border-radius:999px;padding:1px 7px;margin-left:5px;vertical-align:2px;">in progress</span>' : ''}</td>`
+        + `<td style="${tdS}text-align:left;${cellB}${cellV}">${w.dose ? doseBadge(w.dose) : dash}</td>`
+        + `<td style="${tdS}text-align:center;${cellB}${cellV}">${w.weekNo != null ? 'Wk ' + w.weekNo : dash}</td>`
+        + `<td style="${tdS}text-align:right;${cellB}${cellV}">${w.avg != null ? Math.round(w.avg) : dash}</td>`
+        + `<td style="${tdS}text-align:right;${cellB}${cellV}">${w.hum != null ? w.hum.toFixed(1) + ' u' : dash}</td>`
+        + `<td style="${tdS}text-align:right;${cellB}">${w.gmi != null ? w.gmi.toFixed(1) + '%' : dash}</td></tr>`;
+    });
+    let s = `<div class="g-card"><div class="g-head g-head-ins">💊 Dose Journey · weekly tracking by Mounjaro dose</div>`;
+    const doseRows = DOSE_STARTS.map(([dose, start]) => {
+      const dc = doseYellow(dose);
+      return `<tr><td style="font-size:13px;padding:5px 16px 5px 0;font-weight:800;color:${dc.bg};">${dose} mg</td><td style="font-size:13px;padding:5px 0;">${fmtDs(start)}</td></tr>`;
+    }).join('');
+    s += `<table style="width:auto;background:transparent;border-collapse:collapse;margin:2px 0 14px;"><thead><tr><th style="font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;opacity:.6;text-align:left;padding:0 16px 5px 0;border-bottom:1px solid rgba(255,255,255,.18);">Dose</th><th style="font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;opacity:.6;text-align:left;padding:0 0 5px;border-bottom:1px solid rgba(255,255,255,.18);">Started</th></tr></thead><tbody>${doseRows}</tbody></table>`;
+    s += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px;">${cards}</div>`;
+    const dvBtn = (id, lab, active) => `<button id="${id}" type="button" style="padding:7px 18px;border-radius:999px;border:1px solid ${active ? '#38bdf8' : 'rgba(255,255,255,.18)'};background:${active ? '#38bdf8' : 'rgba(255,255,255,.05)'};color:${active ? '#0b1220' : '#cfe3f5'};font-size:13px;font-weight:700;cursor:pointer;">${lab}</button>`;
+    s += `<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin:0 0 12px;">${dvBtn('dv-table', 'Table', curDoseView === 'table')}${dvBtn('dv-graph', 'Graph', curDoseView === 'graph')}</div>`;
+    if (curDoseView === 'graph') { s += doseGraphHTML(weekStats); } else {
+    s += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;">`;
+    s += `<colgroup><col style="width:29%"><col style="width:21%"><col style="width:11%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>`;
+    s += `<thead><tr><th style="${thS}text-align:left;${cellB}${cellV}">Week (Sat – Fri)</th><th style="${thS}text-align:left;${cellB}${cellV}">Dose</th><th style="${thS}text-align:center;${cellB}${cellV}">Week #</th><th style="${thS}text-align:right;${cellB}${cellV}">Avg glucose</th><th style="${thS}text-align:right;${cellB}${cellV}">Humalog/day</th><th style="${thS}text-align:right;${cellB}">GMI · trailing 90d</th></tr></thead><tbody>${rows}</tbody></table>`; }
+    s += `<div class="bp-method" style="margin-top:10px;">Week # counts Saturdays on each dose — Oct 17–23 is week 1 on 7.5 mg. Humalog/day = the week's total fast-acting insulin ÷ days with data. GMI = 3.31 + 0.02392 × mean glucose over the trailing 90 days, shown only once a full 90 days trail the week — earlier weeks show –. Dose changes land on Saturdays, so every week belongs to exactly one dose.</div>`;
+    s += `<div class="bp-method" style="margin-top:8px;opacity:.65;">Don't change your treatments without talking to your doctor.</div></div>`;
+    return s;
+  }
+  function doseGraphHTML(weekStats) {
+    const labs = weekStats.map(w => fmtDs(w.sat));
+    let markerIdx = -1;
+    weekStats.forEach((w, i) => { if (w.dose === '7.5' && markerIdx < 0) markerIdx = i; });
+    const strip = weekStats.map(w => {
+      const bg = w.dose ? doseYellow(w.dose).bg : 'rgba(255,255,255,.07)';
+      return `<div style="flex:1;height:26px;background:${bg};border-radius:3px;" title="${fmtDs(w.sat)} – ${fmtDs(w.fri)} · ${w.dose ? w.dose + ' mg · Wk ' + w.weekNo : 'no dose'}"></div>`;
+    }).join('');
+    let s = `<div style="display:flex;gap:3px;margin-bottom:8px;">${strip}</div>`;
+    s += `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:12px;">`
+      + `<span style="opacity:.75;">Yellow deepens as the dose rises:</span>`
+      + `<span>${doseBadge('2.5')}</span><span>${doseBadge('5')}</span><span>${doseBadge('7.5')}</span>`
+      + `<span style="opacity:.6;">each block = one week, oldest → newest</span></div>`;
+    s += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;">`;
+    s += trendSVG('Avg glucose (weekly avg)', weekStats.map(w => w.avg != null ? Math.round(w.avg) : null), labs, '#34d399', false, markerIdx, '7.5 mg');
+    s += trendSVG('Humalog per day (weekly avg)', weekStats.map(w => w.hum), labs, '#fbbf24', true, markerIdx, '7.5 mg');
+    s += trendSVG('GMI · trailing 90 days', weekStats.map(w => w.gmi != null ? +w.gmi.toFixed(1) : null), labs, '#a78bfa', false, markerIdx, '7.5 mg');
+    s += `</div>`;
+    s += `<div class="bp-method" style="margin-top:8px;">Same weeks as the table, oldest → newest. Gold dashed line marks the 5 mg → 7.5 mg dose increase on Oct 17. GMI starts once a full 90 days trail the week.</div>`;
+    return s;
+  }
+  function renderDose() {
+    const sec = $('g-dose');
+    if (!sec) return;
+    sec.innerHTML = doseJourneyHTML();
+    const t = document.getElementById('dv-table');
+    const g = document.getElementById('dv-graph');
+    if (t) t.addEventListener('click', () => { curDoseView = 'table'; renderDose(); });
+    if (g) g.addEventListener('click', () => { curDoseView = 'graph'; renderDose(); });
   }
   function renderWeek() {
     const sec = document.getElementById('g-week');
@@ -383,6 +627,8 @@
     const wvg = document.getElementById('wv-graph');
     if (wvt) wvt.addEventListener('click', () => { curWeekView = 'table'; renderWeek(); });
     if (wvg) wvg.addEventListener('click', () => { curWeekView = 'graph'; renderWeek(); });
+    const wvtr = document.getElementById('wv-trend');
+    if (wvtr) wvtr.addEventListener('click', () => { curWeekView = 'trend'; renderWeek(); });
   }
 
   function insightsHTML() {
@@ -547,6 +793,7 @@
     }));
     renderWindow();
     renderWeek();
+    renderDose();
     $('g-insights').innerHTML = insightsHTML();
     renderDay();
     $('g-heat').innerHTML = heatHTML();

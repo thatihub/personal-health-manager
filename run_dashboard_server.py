@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -137,6 +138,18 @@ class DashboardHandler(
         super().do_HEAD()
 
     def do_POST(self) -> None:
+        if self.path == '/api/apple-health/request-refresh':
+            # Button on the Apple Health page: records a refresh request that
+            # the Muse watcher cron picks up (it re-exports from health-cli
+            # and rewrites activity/heart/sleep data files + status JSON).
+            # The request file itself is inert data, not executable content.
+            try:
+                payload = {'requested_at': datetime.now(timezone.utc).isoformat()}
+                (PROJECT_DIR / 'apple_health_refresh_request.json').write_text(json.dumps(payload))
+                self._json(200, {'ok': True, **payload})
+            except OSError:
+                self._json(500, {'ok': False, 'error': 'Could not record refresh request'})
+            return
         if self.path == '/api/dexcom/config':
             if self._require_admin_auth():
                 return

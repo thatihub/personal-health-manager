@@ -2918,5 +2918,13 @@ window.BP_DASH_DATA = [
     "diastolic": 60,
     "pulse": 94,
     "source_file": "june-july-Aug-Sept-2026.pdf"
+  },
+  {
+    "date": "2026-10-13",
+    "time": "21:16",
+    "systolic": 129,
+    "diastolic": 70,
+    "pulse": 90,
+    "source_file": "bp-readings-2026-10-13.csv"
   }
 ];

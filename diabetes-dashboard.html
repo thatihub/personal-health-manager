@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diabetes Dashboard · Personal Health Manager</title>
+  <link rel="stylesheet" href="./static/css/theme.css" />
+  <script>
+    document.write('<script src="./glucose_data.js?ts=' + Date.now() + '"><\/script>');
+    document.write('<script src="./bp_data.js?ts=' + Date.now() + '"><\/script>');
+    document.write('<script src="./bp_comparison.js"><\/script>');
+    document.write('<script src="./dexa_data.js?ts=' + Date.now() + '"><\/script>');
+    document.write('<script src="./home_weight_reference.js?ts=' + Date.now() + '"><\/script>');
+  </script>
+  <style>
+    .dd-wrap { max-width: 1060px; margin: 0 auto; padding: 10px 14px 34px; }
+    .dd-hero { background: linear-gradient(120deg, #12233d 0%, #1b2a52 55%, #2a1e4f 100%); border: 1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 16px 18px 14px; margin-top: 8px; }
+    .dd-badge { display: inline-block; background: rgba(229,141,32,.18); color: #e58d20; border: 1px solid rgba(229,141,32,.45); border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 800; letter-spacing: .05em; vertical-align: middle; margin-left: 8px; }
+    .dd-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+    .dd-tab { cursor: pointer; border-radius: 12px; padding: 8px 14px; border: 3px solid; background: rgba(13,22,38,.75); color: #eaf4fb; text-align: left; min-width: 128px; }
+    .dd-tab .d { font-size: 17px; font-weight: 800; line-height: 1.15; }
+    .dd-tab .r { font-size: 11px; opacity: .75; }
+    .dd-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+    .dd-chip { border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #eaf4fb; border: 1px solid rgba(255,255,255,.10); min-width: 118px; }
+    .dd-chip .t { opacity: .85; font-size: 11px; }
+    .dd-chip .v { display: block; font-size: 18px; font-weight: 800; margin: 1px 0; }
+    .dd-chip .s { font-size: 11px; opacity: .85; }
+    .dd-panel { background: #0d1626; border-radius: 12px; margin: 0 0 8px; }
+    .dd-readout { background: rgba(31,111,139,.10); border: 1px solid rgba(31,111,139,.30); color: #dbeafe; border-radius: 10px; padding: 8px 12px; font-size: 13px; min-height: 20px; margin: 4px 0 14px; }
+    .dd-h { font-size: 17px; margin: 20px 0 8px; }
+    .dd-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 640px) { .dd-slots { grid-template-columns: 1fr; } }
+    .dd-slot { border-radius: 12px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.10); color: #eaf4fb; }
+    .dd-slot .tag { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .9; }
+    .dd-slot .big { font-size: 24px; font-weight: 800; margin: 2px 0; }
+    .dd-slot .meta { font-size: 12px; opacity: .9; line-height: 1.55; }
+    .dd-note { color: #9db8cc; font-size: 12px; margin-top: 6px; }
+    .dd-card { background: #0d1626; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 14px 16px; margin: 0 0 10px; border-top: 3px solid #334155; }
+    .dd-card h3 { margin: 0 0 4px; font-size: 15px; color: #e6f0f8; }
+    .dd-card .cap { font-size: 12px; color: #8fa9bf; margin-bottom: 8px; }
+    .dd-big { font-size: 30px; font-weight: 800; color: #fff; line-height: 1.1; }
+    .dd-delta { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 9px; background: rgba(148,163,184,.16); color: #cbd5e1; margin-left: 8px; vertical-align: middle; }
+    .dd-crow { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.06); }
+    .dd-crow:first-of-type { border-top: none; }
+    .dd-crow .lab { width: 108px; flex: none; font-size: 13px; font-weight: 700; color: #c7d8e6; }
+    .dd-crow .spark { flex: 1; min-width: 120px; }
+    .dd-crow .val { width: 168px; flex: none; text-align: right; }
+    .dd-crow .val .chg { font-size: 19px; font-weight: 800; color: #fff; }
+    .dd-crow .val .sub { font-size: 11px; color: #8fa9bf; }
+    @media (max-width: 640px) { .dd-crow { flex-wrap: wrap; } .dd-crow .val { text-align: left; width: auto; } }
+    .dd-era-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; margin: 6px 0 12px; }
+    .dd-empty { color: #8fa9bf; font-size: 13px; padding: 6px 0 2px; }
+    .dd-story { display: flex; gap: 0; overflow-x: auto; background: #0d1626; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 16px 10px 12px; }
+    .dd-mile { flex: 1 1 0; min-width: 148px; position: relative; padding: 14px 10px 0; }
+    .dd-mile:before { content: ""; position: absolute; top: 5px; left: 0; right: 0; height: 2px; background: rgba(148,163,184,.25); }
+    .dd-mile:first-child:before { left: 16px; }
+    .dd-mile:last-child:before { right: calc(100% - 16px); }
+    .dd-mile .dot { position: absolute; top: 0; left: 10px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #0d1626; }
+    .dd-mile .when { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .dd-mile .what { font-size: 14.5px; font-weight: 800; color: #eef6fc; margin: 2px 0; }
+    .dd-mile .det { font-size: 11.5px; color: #8fa9bf; line-height: 1.45; }
+    .dd-markers { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; }
+    .dd-marker { background: #0d1626; border: 1px solid rgba(255,255,255,.07); border-top: 3px solid #334155; border-radius: 12px; padding: 10px 12px 6px; }
+    .dd-marker .mk-name { font-size: 13px; font-weight: 800; color: #e6f0f8; }
+    .dd-marker .mk-name span { float: right; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #5b7890; }
+    .dd-marker .mk-val { font-size: 25px; font-weight: 800; color: #fff; margin: 2px 0 0; }
+    .dd-marker .mk-val small { font-size: 11px; font-weight: 600; color: #8fa9bf; }
+    .dd-marker .mk-sub { font-size: 11.5px; color: #9db8cc; }
+    .dd-marker .mk-delta { font-size: 11.5px; font-weight: 700; color: #cbd5e1; margin: 1px 0 4px; }
+  </style>
+  <style>
+    /* ===== v5 visual redesign ===== */
+    body { background: radial-gradient(1100px 550px at 15% -8%, rgba(56,89,199,.28), rgba(0,0,0,0) 60%), radial-gradient(900px 520px at 88% -6%, rgba(124,58,237,.24), rgba(0,0,0,0) 55%), linear-gradient(180deg, #0a1122 0%, #0a0f1e 100%) !important; background-attachment: fixed; }
+    .dd-wrap { max-width: 1080px; }
+    .dd-hero { background: linear-gradient(120deg, rgba(28,48,96,.94) 0%, rgba(30,41,88,.94) 48%, rgba(58,32,102,.94) 100%); border: 1px solid rgba(148,184,255,.18); border-radius: 20px; padding: 22px 22px 18px; box-shadow: 0 18px 40px rgba(2,6,18,.5), inset 0 1px 0 rgba(255,255,255,.08); }
+    .dd-title { background: linear-gradient(92deg, #8fcff5 0%, #ffd081 52%, #ff9db0 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+    .dd-hero h1 { font-size: 31px; letter-spacing: -.01em; }
+    .dd-hero .sub { color: #b9cfe4; font-size: 13.5px; line-height: 1.55; max-width: 780px; }
+    .dd-badge { box-shadow: 0 0 14px rgba(229,141,32,.25); }
+    .dd-h { font-size: 19px; font-weight: 800; letter-spacing: -.01em; color: #eef6fc; display: flex; align-items: center; gap: 11px; margin: 26px 0 12px; }
+    .dd-h:before { content: ""; width: 26px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #1f6f8b, #2a9d8f, #0e9a78); box-shadow: 0 2px 10px rgba(229,141,32,.45); flex: none; }
+    .dd-story { position: relative; background: linear-gradient(165deg, rgba(255,255,255,.05), rgba(255,255,255,.015)); border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 20px 12px 14px; box-shadow: 0 14px 30px rgba(2,6,18,.4); }
+    .dd-story:before { content: ""; position: absolute; top: 26px; left: 34px; right: 34px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, #94a3b8, #2a9d8f, #1f6f8b, #7268f2, #e58d20); opacity: .85; }
+    .dd-mile:before { display: none; }
+    .dd-mile { padding-top: 18px; }
+    .dd-mile .dot { width: 13px; height: 13px; top: 1px; z-index: 1; box-shadow: 0 0 0 4px rgba(10,17,34,.95), 0 0 14px 3px rgba(255,255,255,.28); }
+    .dd-mile .what { font-size: 15.5px; }
+    .dd-marker { border-radius: 16px; padding: 13px 14px 8px; box-shadow: 0 12px 26px rgba(2,6,18,.38), inset 0 1px 0 rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-top-width: 3px; }
+    .dd-marker .mk-val { font-size: 28px; font-variant-numeric: tabular-nums; }
+    .dd-marker .mk-name { font-size: 13.5px; }
+    .dd-tabs { gap: 10px; }
+    .dd-tab { border-radius: 15px; padding: 11px 16px; background: linear-gradient(165deg, rgba(255,255,255,.055), rgba(255,255,255,.015)); box-shadow: 0 8px 20px rgba(2,6,18,.35); transition: transform .15s ease, box-shadow .15s ease; min-width: 138px; }
+    .dd-tab:hover { transform: translateY(-2px); }
+    .dd-tab .d { font-size: 18px; }
+    .dd-tab.on[data-era="all"] { background: linear-gradient(120deg, rgba(42,157,143,.38), rgba(229,141,32,.38)); box-shadow: 0 10px 24px rgba(42,157,143,.22); }
+    .dd-tab.on[data-era="e25"] { background: linear-gradient(120deg, rgba(31,111,139,.34), rgba(31,111,139,.10)); box-shadow: 0 10px 24px rgba(31,111,139,.25); }
+    .dd-tab.on[data-era="e5"] { background: linear-gradient(120deg, rgba(229,141,32,.36), rgba(229,141,32,.10)); box-shadow: 0 10px 24px rgba(229,141,32,.25); }
+    .dd-tab.on[data-era="e75"] { background: linear-gradient(120deg, rgba(229,141,32,.36), rgba(229,141,32,.10)); box-shadow: 0 10px 24px rgba(229,141,32,.25); }
+    .dd-chip { border-radius: 13px; padding: 10px 14px; box-shadow: 0 8px 20px rgba(2,6,18,.32), inset 0 1px 0 rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.10); }
+    .dd-chip .v { font-size: 20px; font-variant-numeric: tabular-nums; }
+    .dd-panel { background: linear-gradient(170deg, rgba(23,38,68,.92), rgba(11,19,36,.96)); border: 1px solid rgba(148,184,255,.10); border-radius: 16px; box-shadow: 0 14px 30px rgba(2,6,18,.42), inset 0 1px 0 rgba(255,255,255,.05); margin: 0 0 10px; overflow: hidden; }
+    .dd-card { background: linear-gradient(168deg, rgba(255,255,255,.05), rgba(255,255,255,.014)); border: 1px solid rgba(255,255,255,.09); border-radius: 18px; box-shadow: 0 14px 30px rgba(2,6,18,.4), inset 0 1px 0 rgba(255,255,255,.05); padding: 17px 18px; }
+    .dd-card h3 { font-size: 16px; }
+    .dd-big { font-size: 34px; font-variant-numeric: tabular-nums; text-shadow: 0 2px 14px rgba(31,111,139,.18); }
+    .dd-delta { box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+    .dd-slot { border-radius: 15px; box-shadow: 0 10px 22px rgba(2,6,18,.32), inset 0 1px 0 rgba(255,255,255,.06); }
+    .dd-slot .big { font-size: 26px; font-variant-numeric: tabular-nums; }
+    .dd-readout { border-radius: 13px; box-shadow: 0 8px 20px rgba(2,6,18,.3); background: linear-gradient(120deg, rgba(31,111,139,.14), rgba(229,141,32,.10)); }
+    .ln-sky { filter: drop-shadow(0 0 5px rgba(31,111,139,.55)); }
+    .ln-pink { filter: drop-shadow(0 0 5px rgba(14,154,120,.5)); }
+    .ln-violet { filter: drop-shadow(0 0 5px rgba(229,141,32,.5)); }
+    .ln-green { filter: drop-shadow(0 0 5px rgba(42,157,143,.5)); }
+    .ln-amber { filter: drop-shadow(0 0 5px rgba(229,141,32,.5)); }
+    .ln-rose { filter: drop-shadow(0 0 5px rgba(14,154,120,.55)); }
+    .ln-lime { filter: drop-shadow(0 0 5px rgba(163,230,53,.5)); }
+    .ln-orange { filter: drop-shadow(0 0 5px rgba(238,108,77,.55)); }
+    .dd-legend { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 12px; }
+    .dd-legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #c7d8e6; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); border-radius: 999px; padding: 4px 11px; }
+    .dd-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px 1px rgba(255,255,255,.18); }
+    .dd-marker .mk-name span { float: right; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+  </style>
+  <style>
+    /* ===== v8 bright — matched to companion_theme.css ===== */
+    body { background: radial-gradient(circle at 10% 8%, rgba(31,111,139,.16), rgba(0,0,0,0) 34%), radial-gradient(circle at 88% 12%, rgba(114,104,242,.13), rgba(0,0,0,0) 28%), linear-gradient(160deg, #040a1a 0%, #061126 45%, #040d20 100%) !important; background-attachment: fixed; }
+    .dd-hero { background: linear-gradient(120deg, rgba(31,111,139,.42) 0%, rgba(44,58,76,.96) 52%, rgba(114,104,242,.38) 100%); border-color: rgba(103,216,255,.35); }
+    .dd-h:before { background: linear-gradient(90deg, #1f6f8b, #2a9d8f, #e58d20, #2a9d8f, #ee6c4d, #0e9a78); }
+    .dd-story { background: linear-gradient(165deg, rgba(58,74,96,.66), rgba(35,49,68,.55)); border-color: rgba(126,156,188,.35); }
+    .dd-panel { background: linear-gradient(170deg, rgba(58,74,96,.94), rgba(35,49,68,.97)); }
+    .dd-card { background: linear-gradient(165deg, rgba(58,74,96,.98), rgba(47,63,84,.98)); }
+    .dd-marker { background-color: rgba(58,74,96,.55); }
+    .dd-tab { background: linear-gradient(165deg, rgba(72,90,116,.85), rgba(47,63,84,.9)); }
+    .dd-readout { background: linear-gradient(120deg, rgba(31,111,139,.22), rgba(229,141,32,.16)); }
+    .dd-legend span { background: rgba(58,74,96,.6); }
+  </style>
+  <style>
+    /* ===== v9 labs-dashboard palette (from dashboard.html) ===== */
+    .dd-hero { background: linear-gradient(120deg, #155a70 0%, #1f6f8b 48%, #b56f18 130%); border-color: rgba(229,141,32,.35); }
+    .dd-h:before { background: linear-gradient(90deg, #1f6f8b, #2a9d8f, #e58d20, #ee6c4d, #0e9a78); box-shadow: 0 2px 10px rgba(31,111,139,.5); }
+    .dd-story:before { background: linear-gradient(90deg, #94a3b8, #1f6f8b, #1f6f8b, #e58d20, #ee6c4d); }
+    .dd-tab.on[data-era="all"] { background: linear-gradient(120deg, rgba(31,111,139,.5), rgba(42,157,143,.4)); box-shadow: 0 10px 24px rgba(31,111,139,.3); }
+    .dd-tab.on[data-era="e25"] { background: linear-gradient(120deg, rgba(31,111,139,.5), rgba(31,111,139,.14)); box-shadow: 0 10px 24px rgba(31,111,139,.3); }
+    .dd-tab.on[data-era="e5"] { background: linear-gradient(120deg, rgba(229,141,32,.45), rgba(229,141,32,.12)); box-shadow: 0 10px 24px rgba(229,141,32,.28); }
+    .dd-tab.on[data-era="e75"] { background: linear-gradient(120deg, rgba(238,108,77,.45), rgba(238,108,77,.12)); box-shadow: 0 10px 24px rgba(238,108,77,.28); }
+    .ln-sky { filter: drop-shadow(0 0 5px rgba(31,111,139,.85)); }
+    .ln-violet { filter: drop-shadow(0 0 5px rgba(42,157,143,.6)); }
+    .ln-amber { filter: drop-shadow(0 0 5px rgba(229,141,32,.6)); }
+    .ln-orange { filter: drop-shadow(0 0 5px rgba(238,108,77,.65)); }
+    .ln-rose { filter: drop-shadow(0 0 5px rgba(14,154,120,.6)); }
+    .ln-green { filter: drop-shadow(0 0 5px rgba(42,157,143,.6)); }
+    .ln-pink { filter: drop-shadow(0 0 5px rgba(238,108,77,.55)); }
+  </style>
+  <style>
+    /* ===== v10 — cloned from the labs page's own computed styles ===== */
+    body { background: radial-gradient(circle at 10% 8%, rgba(159,122,234,.12), rgba(0,0,0,0) 34%), radial-gradient(circle at 88% 12%, rgba(114,104,242,.08), rgba(0,0,0,0) 28%), linear-gradient(160deg, #040a1a 0%, #061126 45%, #040d20 100%) !important; background-attachment: fixed; }
+    .dd-hero { background: none !important; border: none !important; box-shadow: none !important; border-radius: 0; padding: 10px 2px 2px !important; }
+    .dd-title { background: none !important; -webkit-text-fill-color: #f4f8fc !important; color: #f4f8fc !important; }
+    .dd-hero h1 { font-size: 34px; }
+    .dd-hero .sub { color: #98adbf !important; }
+    .dd-badge { background: rgba(13,26,43,.9) !important; border: 2px solid rgba(94,234,212,.35) !important; color: #5eead4 !important; box-shadow: none !important; }
+    .dd-panel, .dd-card, .dd-marker, .dd-chip, .dd-slot, .dd-story { background: #0c1626 !important; border: 2px solid rgba(116,144,172,.14) !important; border-top: 4px solid rgba(159,122,234,.55) !important; border-radius: 18px !important; box-shadow: 0 14px 28px rgba(0,0,0,.34) !important; }
+    .dd-tab { background: #0c1626 !important; box-shadow: 0 14px 28px rgba(0,0,0,.34); border-radius: 14px; touch-action: manipulation; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+    @media (hover: none) { .dd-tab:hover { transform: none; } }
+    .dd-tab.on { background: linear-gradient(120deg, #7b5dd6, #9f7aea) !important; border-color: transparent !important; box-shadow: 0 14px 28px rgba(0,0,0,.34); }
+    .dd-tab.on .d { color: #ffffff !important; }
+    .dd-tab.on .r { color: rgba(255,255,255,.88) !important; }
+    .dd-h { color: #f4f8fc; }
+    .dd-h:before { background: linear-gradient(120deg, #7b5dd6, #9f7aea) !important; box-shadow: none !important; }
+    .dd-story:before { background: rgba(116,144,172,.35) !important; }
+    .dd-readout { background: #0c1626 !important; border: 2px solid rgba(116,144,172,.14) !important; box-shadow: 0 14px 28px rgba(0,0,0,.34); }
+    .ln-sky, .ln-violet, .ln-amber, .ln-orange, .ln-rose, .ln-green, .ln-pink { filter: none; }
+  </style>
+</head>
+<body data-page="diabetes">
+  <div class="wrap dd-wrap">
+    <div class="dd-hero">
+      <h1 style="margin:2px 0;"><span class="dd-title">Diabetes Dashboard</span></h1>
+      <div class="sub" style="margin:0;">My story since February 2026 — the labs that started it, the medicines that followed, and how every marker moved since. One snapshot of how the treatments are working.</div>
+    </div>
+
+    <h2 class="dd-h" style="margin-top:18px;">My story — treatment timeline</h2>
+    <div id="dd-story"></div>
+
+    <h2 class="dd-h">Metabolic markers — since the February baseline</h2>
+    <div class="dd-markers" id="dd-markers"><div class="dd-note">Loading labs…</div></div>
+
+    <h2 class="dd-h">Explore by Mounjaro dose</h2>
+    <div class="dd-tabs" id="dd-tabs" style="margin-top:0;"></div>
+    <div class="dd-chips" id="dd-chips"></div>
+
+    <div id="view-era" style="display:none;"></div>
+
+    <div id="view-overall">
+      <div id="dd-timeline"></div>
+      <div class="dd-readout" id="dd-readout">Move across the charts to read any date across all panels.</div>
+      <h2 class="dd-h">Daily dose rhythm — last 31 days</h2>
+      <div class="dd-slots" id="dd-slots"></div>
+      <div class="dd-note" id="dd-basal"></div>
+      <h2 class="dd-h">Labs — HbA1c trend</h2>
+      <div id="dd-a1c"></div>
+      <div class="dd-chips" id="dd-lab-chips"></div>
+    </div>
+
+    <div class="dd-note" style="margin-top:18px;">Built from your real data (Dexcom export, BP readings, InBody scans, Labcorp/Kaiser labs). Mounjaro every Saturday; eras: 2.5 mg Apr 24 – Jun 23 · 5 mg Jun 24 – Oct 16 · 7.5 mg from Oct 17, 2026. Not medical advice; don't change treatments without talking to your doctor.</div>
+  </div>
+
+  <script>
+    (function () {
+      var D = window.GLUCOSE_DATA || { days: [], traces: {}, windows: {} };
+      var days = (D.days || []).filter(function (d) { return d.n > 30; });
+      if (!days.length) days = D.days || [];
+      var START = days.length ? days[0].date : "2026-06-22";
+      var END = days.length ? days[days.length - 1].date : "2026-10-20";
+      var DOSE_CHANGE = "2026-10-17";
+      var ERAS = [
+        { id: "e25", dose: "2.5 mg", from: "2026-04-24", to: "2026-06-23", color: "#1f6f8b", range: "Apr 24 – Jun 23, 2026" },
+        { id: "e5", dose: "5 mg", from: "2026-06-24", to: "2026-10-16", color: "#e58d20", range: "Jun 24 – Oct 16, 2026" },
+        { id: "e75", dose: "7.5 mg", from: "2026-10-17", to: "2026-12-31", color: "#ee6c4d", range: "Oct 17, 2026 → now" }
+      ];
+      var LABS = null, MODE = "all";
+      function ms(iso) { return new Date(iso + "T00:00:00Z").getTime(); }
+      function fmtDate(iso) { var d = new Date(iso + "T00:00:00"); return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); }
+      function fmtShort(iso) { var d = new Date(iso + "T00:00:00"); return d.toLocaleDateString("en-US", { month: "short", day: "numeric" }); }
+      function inEra(date, era) { return date >= era.from && date <= era.to; }
+      function eraById(id) { for (var i = 0; i < ERAS.length; i++) if (ERAS[i].id === id) return ERAS[i]; return null; }
+      function prevEra(era) { var i = ERAS.indexOf(era); return i > 0 ? ERAS[i - 1] : null; }
+      var spanMs = Math.max(1, ms(END) - ms(START));
+
+      var allScans = ((window.DEXA_DATA || {}).rows || []).filter(function (r) { return r.scan_type === "InBody"; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+      var scans = allScans.filter(function (r) { return r.date >= "2026-06-28"; });
+      var latestScan = scans[scans.length - 1];
+
+      // ---------- era statistics ----------
+      function slotPeak(day, hs) { var v = null; hs.forEach(function (h) { var x = day.heat ? day.heat[h] : null; if (x != null && (v === null || x > v)) v = x; }); return v; }
+      function eraStats(era) {
+        var ed = days.filter(function (d) { return inEra(d.date, era); });
+        var totN = ed.reduce(function (s, d) { return s + d.n; }, 0);
+        var avgG = totN ? ed.reduce(function (s, d) { return s + d.avg * d.n; }, 0) / totN : null;
+        var hum = ed.length ? ed.reduce(function (s, d) { return s + (d.insulin_fast || 0); }, 0) / ed.length : null;
+        function slotAvg(hs) { var v = ed.map(function (d) { return slotPeak(d, hs); }).filter(function (x) { return x != null; }); return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
+        var bpRows = (window.BP_DASH_DATA || []).filter(function (r) { return inEra(r.date, era); });
+        var bp = bpRows.length ? { sys: bpRows.reduce(function (s, r) { return s + (+r.systolic); }, 0) / bpRows.length, dia: bpRows.reduce(function (s, r) { return s + (+r.diastolic); }, 0) / bpRows.length, n: bpRows.length } : null;
+        var byWeek = {};
+        bpRows.forEach(function (r) { var d = new Date(ms(r.date)); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); var k = d.toISOString().slice(0, 10); (byWeek[k] = byWeek[k] || []).push(r); });
+        var bpWeeks = Object.keys(byWeek).sort().map(function (k) { var rs = byWeek[k]; return { week: k, sys: rs.reduce(function (s, r) { return s + (+r.systolic); }, 0) / rs.length, dia: rs.reduce(function (s, r) { return s + (+r.diastolic); }, 0) / rs.length }; });
+        var a1c = LABS ? LABS.filter(function (r) { return r.hba1c_pct != null && inEra(r.date || "", era); }).sort(function (a, b) { return a.date.localeCompare(b.date); }) : null;
+        return { days: ed, avgG: avgG, gmi: avgG != null ? 3.31 + 0.02392 * avgG : null, hum: hum, slots: { f: slotAvg([5, 6, 7, 8]), m: slotAvg([12, 13, 14]), e: slotAvg([19, 20, 21]) }, bp: bp, bpWeeks: bpWeeks, scans: allScans.filter(function (r) { return inEra(r.date, era); }), a1c: a1c };
+      }
+      function deltaChip(cur, prev, unit, prevLabel) {
+        if (cur == null || prev == null) return "";
+        var d = cur - prev, r = Math.abs(d) >= 10 ? Math.round(d) : Math.round(d * 10) / 10;
+        if (r === 0) return '<span class="dd-delta">same as ' + prevLabel + '</span>';
+        return '<span class="dd-delta">' + (d > 0 ? "▲ " : "▼ ") + Math.abs(r) + unit + " vs " + prevLabel + '</span>';
+      }
+
+      // ---------- tabs + chips ----------
+      var tabsEl = document.getElementById("dd-tabs");
+      function renderTabs() {
+        var html = '<button class="dd-tab' + (MODE === "all" ? " on" : "") + '" data-era="all" style="border-color:#2a9d8f;"><div class="d">Overall</div><div class="r">Full timeline · all doses</div></button>';
+        ERAS.forEach(function (e) {
+          html += '<button class="dd-tab' + (MODE === e.id ? " on" : "") + '" data-era="' + e.id + '" style="border-color:' + e.color + ';"><div class="d" style="color:' + e.color + ';">' + e.dose + '</div><div class="r">' + e.range + '</div></button>';
+        });
+        tabsEl.innerHTML = html;
+      }
+      tabsEl.addEventListener("click", function (ev) {
+        var t = ev.target;
+        while (t && !(t.dataset && t.dataset.era)) t = t.parentNode;
+        if (!t || !t.dataset || !t.dataset.era) return;
+        setMode(t.dataset.era);
+      });
+      function setMode(m) {
+        MODE = m;
+        renderTabs(); renderChips();
+        document.getElementById("view-overall").style.display = m === "all" ? "" : "none";
+        document.getElementById("view-era").style.display = m === "all" ? "none" : "";
+        if (m !== "all") renderEra(eraById(m));
+      }
+      function renderChips() {
+        var el = document.getElementById("dd-chips");
+        if (MODE !== "all") {
+          var era = eraById(MODE), st = eraStats(era);
+          var chips = [
+            ["Mounjaro dose", era.dose, era.range, era.color + "29"],
+            ["Avg glucose · era", st.avgG != null ? Math.round(st.avgG) + " mg/dL" : "—", st.days.length + " days of CGM · est. GMI " + (st.gmi != null ? st.gmi.toFixed(1) : "—"), "rgba(31,111,139,.16)"],
+            ["Humalog · era", st.hum != null ? st.hum.toFixed(1) + " u/day" : "—", "mealtime insulin average", "rgba(238,108,77,.16)"],
+            ["Blood pressure · era", st.bp ? Math.round(st.bp.sys) + "/" + Math.round(st.bp.dia) : "—", st.bp ? st.bp.n + " readings" : "no readings yet", "rgba(14,154,120,.16)"]
+          ];
+          el.innerHTML = chips.map(function (c) { return '<div class="dd-chip" style="background:' + c[3] + ';"><span class="t">' + c[0] + '</span><span class="v">' + c[1] + '</span><span class="s">' + c[2] + '</span></div>'; }).join("");
+          return;
+        }
+        var w30 = (D.windows || {})["30"] || {};
+        var bpCmp = null;
+        try { bpCmp = window.BPComparison.calculate((window.BP_DASH_DATA || []).slice()); } catch (e) {}
+        var chips = [
+          ["Mounjaro", "7.5 mg", "every Saturday · 5 mg before Oct 17", "rgba(229,141,32,.16)"],
+          ["Avg glucose · 30d", (w30.avg || "—") + " mg/dL", "GMI " + (w30.gmi || "—") + " · TIR " + ((w30.tir || {}).in_range || "—") + "%", "rgba(31,111,139,.16)"],
+          ["Blood pressure", bpCmp && bpCmp.current.count ? Math.round(bpCmp.current.systolic) + "/" + Math.round(bpCmp.current.diastolic) : "—", "current 3-month average", "rgba(14,154,120,.16)"],
+          ["Weight", latestScan ? latestScan.scan_weight_lb.toFixed(1) + " lb" : "—", latestScan ? "body fat " + latestScan.body_fat_pct.toFixed(1) + "% · " + fmtShort(latestScan.date) : "", "rgba(42,157,143,.16)"]
+        ];
+        el.innerHTML = chips.map(function (c) { return '<div class="dd-chip" style="background:' + c[3] + ';"><span class="t">' + c[0] + '</span><span class="v">' + c[1] + '</span><span class="s">' + c[2] + '</span></div>'; }).join("");
+      }
+      // ---------- mini chart helpers (era view) ----------
+      var SPARKS = {}, sparkSeq = 0;
+      function sparkSVG(pts, w, h, color, labels) {
+        // pts: [{x: isoDate, y: value}] already in display order
+        if (!pts.length) return "";
+        var xs = pts.map(function (p) { return ms(p.x); }), ys = pts.map(function (p) { return p.y; });
+        var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+        var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+        if (x1 === x0) { x1 = x0 + 86400000; }
+        var ySpan = (y1 - y0) || 1; y0 -= ySpan * 0.25; y1 += ySpan * 0.25;
+        var X = function (v) { return 6 + (w - 12) * (v - x0) / (x1 - x0); };
+        var Y = function (v) { return 4 + (h - 14) * (1 - (v - y0) / (y1 - y0)); };
+        var line = pts.map(function (p, i) { return (i ? "L" : "M") + X(ms(p.x)).toFixed(1) + " " + Y(p.y).toFixed(1); }).join(" ");
+        var dots = pts.map(function (p) { return '<circle cx="' + X(ms(p.x)).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="3" fill="' + color + '"/>'; }).join("");
+        var lab = "";
+        if (labels && pts.length) {
+          lab = '<text x="' + X(ms(pts[0].x)).toFixed(1) + '" y="' + (h - 1) + '" font-size="8.5" fill="#5b7890">' + fmtShort(pts[0].x) + '</text>'
+            + '<text x="' + X(ms(pts[pts.length - 1].x)).toFixed(1) + '" y="' + (h - 1) + '" text-anchor="end" font-size="8.5" fill="#5b7890">' + fmtShort(pts[pts.length - 1].x) + '</text>';
+        }
+        var id = "sp" + (++sparkSeq);
+        SPARKS[id] = pts.map(function (p) { return { x: p.x, y: p.y, cx: X(ms(p.x)), cy: Y(p.y) }; });
+        var defs = '<defs><linearGradient id="sg' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity=".32"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs>';
+        var area = "";
+        if (pts.length > 1) {
+          var yBase = h - 12;
+          area = '<path d="' + line + " L" + X(ms(pts[pts.length - 1].x)).toFixed(1) + " " + yBase + " L" + X(ms(pts[0].x)).toFixed(1) + " " + yBase + ' Z" fill="url(#sg' + id + ')"/>';
+        }
+        var tip = '<g class="spark-tip" style="display:none;pointer-events:none;"><circle class="tip-ring" r="5.5" fill="none" stroke="#ffffff" stroke-width="1.6"/><rect class="tip-box" rx="5" fill="rgba(8,15,28,.93)" stroke="rgba(255,255,255,.28)"/><text class="tip-txt" font-size="10.5" font-weight="700" fill="#ffffff"></text></g>';
+        var hit = '<rect class="pt-hit" data-sid="' + id + '" x="0" y="0" width="' + w + '" height="' + h + '" fill="transparent"/>';
+        return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;display:block;">' + '<rect width="100%" height="100%" fill="#070d14"/>' + defs + area + (pts.length > 1 ? '<path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="1.8"/>' : "") + dots + lab + tip + hit + '</svg>';
+      }
+      function sparkPoint(ev) {
+        var t = ev.target;
+        if (!t || !t.getAttribute || t.getAttribute("class") !== "pt-hit") return;
+        var pts = SPARKS[t.getAttribute("data-sid")];
+        if (!pts || !pts.length) return;
+        var svg = t.ownerSVGElement;
+        if (!svg || !svg.viewBox || !svg.getBoundingClientRect) return;
+        var vb = svg.viewBox.baseVal, r = svg.getBoundingClientRect();
+        if (!r.width) return;
+        var vx = (ev.clientX - r.left) / r.width * vb.width;
+        var best = pts[0], bd = 1e18;
+        pts.forEach(function (p) { var d = Math.abs(p.cx - vx); if (d < bd) { bd = d; best = p; } });
+        var tip = svg.querySelector(".spark-tip");
+        if (!tip) return;
+        var label = fmtShort(best.x) + " · " + (Math.round(best.y * 100) / 100);
+        var tw = label.length * 6.4 + 14;
+        var bx = Math.max(2, Math.min(vb.width - tw - 2, best.cx - tw / 2));
+        var by = best.cy - 31 < 2 ? best.cy + 10 : best.cy - 31;
+        var ring = tip.querySelector(".tip-ring");
+        ring.setAttribute("cx", best.cx); ring.setAttribute("cy", best.cy);
+        var box = tip.querySelector(".tip-box");
+        box.setAttribute("x", bx); box.setAttribute("y", by); box.setAttribute("width", tw); box.setAttribute("height", 19);
+        var txt = tip.querySelector(".tip-txt");
+        txt.setAttribute("x", bx + tw / 2); txt.setAttribute("y", by + 13.5); txt.setAttribute("text-anchor", "middle");
+        txt.textContent = label;
+        tip.style.display = "";
+      }
+      document.addEventListener("pointerdown", sparkPoint);
+      document.addEventListener("pointermove", function (ev) { if (ev.pointerType === "mouse") sparkPoint(ev); });
+      function barsSVG(vals, w, h, color) {
+        if (!vals.length) return "";
+        var maxV = Math.max.apply(null, vals.concat([1]));
+        var bw = Math.max(1, w / vals.length - 0.7);
+        var out = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;display:block;"><rect width="100%" height="100%" fill="#070d14"/>';
+        vals.forEach(function (v, i) { var bh = (h - 6) * v / maxV; out += '<rect x="' + (i * (w / vals.length)).toFixed(1) + '" y="' + (h - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="0.6" fill="' + color + '" opacity="0.8"/>'; });
+        return out + '</svg>';
+      }
+      function chgTxt(first, last, unit, digits) {
+        var d = last - first, r = Math.round(d * 10) / 10;
+        return (d > 0 ? "+" : "") + (digits != null ? d.toFixed(digits) : r) + unit;
+      }
+
+      // ---------- era view ----------
+      function renderEra(era) {
+        var st = eraStats(era), pv = prevEra(era), pst = pv ? eraStats(pv) : null;
+        var el = document.getElementById("view-era");
+        var html = '<div class="dd-era-head"><span style="font-size:21px;font-weight:800;color:' + era.color + ';">' + era.dose + ' era</span><span style="color:#8fa9bf;font-size:13px;">' + era.range + ' · ' + st.days.length + ' days of CGM · ' + (st.bp ? st.bp.n : 0) + ' BP readings · ' + st.scans.length + ' InBody scan' + (st.scans.length === 1 ? "" : "s") + ' · ' + (st.a1c ? st.a1c.length : 0) + ' A1c lab' + (st.a1c && st.a1c.length === 1 ? "" : "s") + '</span></div>';
+
+        // 1 — HbA1c
+        html += '<div class="dd-card" style="border-top-color:#1f6f8b;background:linear-gradient(165deg,rgba(31,111,139,.30),rgba(31,111,139,.12));"><h3>HbA1c</h3>';
+        if (!LABS) html += '<div class="dd-empty">Loading labs…</div>';
+        else if (st.a1c && st.a1c.length) {
+          var last = st.a1c[st.a1c.length - 1];
+          html += '<div><span class="dd-big">' + last.hba1c_pct.toFixed(1) + '%</span><span style="color:#8fa9bf;font-size:12px;"> latest · ' + fmtDate(last.date) + '</span>' + deltaChip(last.hba1c_pct, pst && pst.a1c && pst.a1c.length ? pst.a1c[pst.a1c.length - 1].hba1c_pct : null, "", pv ? pv.dose + " era" : "") + '</div>';
+          if (st.a1c.length > 1) html += '<div style="max-width:520px;margin-top:6px;">' + sparkSVG(st.a1c.map(function (r) { return { x: r.date, y: r.hba1c_pct }; }), 520, 64, "#1f6f8b", true) + '</div>';
+          html += '<div class="cap" style="margin:6px 0 0;">' + st.a1c.map(function (r) { return fmtShort(r.date) + ": <b style='color:#d7e6f2;'>" + r.hba1c_pct.toFixed(1) + "%</b>"; }).join(" &nbsp;·&nbsp; ") + '</div>';
+        } else html += '<div class="dd-empty">No lab HbA1c in this era yet — the CGM estimate for the era is below.</div>';
+        html += '<div class="cap" style="margin-bottom:0;">CGM in this era: average glucose <b style="color:#d7e6f2;">' + (st.avgG != null ? Math.round(st.avgG) + " mg/dL" : "—") + '</b> · estimated GMI <b style="color:#d7e6f2;">' + (st.gmi != null ? st.gmi.toFixed(1) : "—") + '</b>' + (st.days.length < 14 ? ' · <span style="color:#e58d20;">only ' + st.days.length + ' days of CGM in this era so far</span>' : "") + '</div></div>';
+
+        // 2 — Body composition waterfall rows
+        html += '<div class="dd-card" style="border-top-color:#2a9d8f;background:linear-gradient(165deg,rgba(42,157,143,.30),rgba(42,157,143,.12));"><h3>Body composition — InBody</h3>';
+        if (!st.scans.length) {
+          html += '<div class="dd-empty">No InBody scan in this era yet.' + (latestScan ? ' Latest scan: ' + fmtDate(latestScan.date) + ' — ' + latestScan.scan_weight_lb.toFixed(1) + ' lb · body fat ' + latestScan.body_fat_pct.toFixed(1) + '%.' : '') + '</div>';
+        } else {
+          function compRow(label, key, unit, digits, color, fmtSub) {
+            var f = st.scans[0], l = st.scans[st.scans.length - 1];
+            var chg = st.scans.length > 1 ? chgTxt(Number(f[key]), Number(l[key]), unit, digits) : "—";
+            var sub = st.scans.length > 1 ? Number(f[key]).toFixed(digits) + " → " + Number(l[key]).toFixed(digits) + unit + " · " + st.scans.length + " scans" : "single scan · " + fmtDate(f.date);
+            if (fmtSub) sub = fmtSub(f, l, sub);
+            return '<div class="dd-crow"><div class="lab">' + label + '</div><div class="spark">' + sparkSVG(st.scans.map(function (s) { return { x: s.date, y: Number(s[key]) }; }), 300, 44, color, false) + '</div><div class="val"><span class="chg">' + chg + '</span><div class="sub">' + sub + '</div></div></div>';
+          }
+          html += compRow("Weight loss", "scan_weight_lb", " lb", 1, "#2a9d8f");
+          html += compRow("Fat loss", "body_fat_pct", " pts", 1, "#0e9a78", function (f, l, sub) { return sub + " · fat mass " + Number(f.body_fat_mass_lb).toFixed(1) + " → " + Number(l.body_fat_mass_lb).toFixed(1) + " lb"; });
+          html += compRow("Lean mass", "lean_body_mass_lb", " lb", 1, "#2a9d8f", function (f, l, sub) { return sub + " · muscle " + Number(f.skeletal_muscle_mass_lb).toFixed(1) + " → " + Number(l.skeletal_muscle_mass_lb).toFixed(1) + " lb"; });
+          if (st.scans.some(function (s) { return s.date === "2026-05-29"; })) html += '<div class="cap" style="margin:6px 0 0;">The May 29 baseline scan was flagged for caution in its InBody report, so this era\'s starting point is approximate.</div>';
+        }
+        html += '</div>';
+
+        // 3 — Humalog
+        html += '<div class="dd-card" style="border-top-color:#ee6c4d;background:linear-gradient(165deg,rgba(238,108,77,.30),rgba(238,108,77,.12));"><h3>Humalog — mealtime insulin</h3>';
+        if (st.hum != null) {
+          html += '<div><span class="dd-big">' + st.hum.toFixed(1) + ' <span style="font-size:15px;font-weight:600;color:#8fa9bf;">units / day</span></span>' + deltaChip(st.hum, pst ? pst.hum : null, " u", pv ? pv.dose + " era" : "") + '</div>';
+          var vals = st.days.map(function (d) { return d.insulin_fast || 0; });
+          if (vals.length > 70) { var wk = []; for (var i = 0; i < vals.length; i += 7) { var sl = vals.slice(i, i + 7); wk.push(sl.reduce(function (a, b) { return a + b; }, 0) / sl.length); } vals = wk; }
+          html += '<div style="margin-top:8px;">' + barsSVG(vals, 980, 64, "#ee6c4d") + '</div><div class="cap" style="margin:4px 0 0;">' + (st.days.length > 70 ? "Weekly average bars across the era." : "One bar per day.") + '</div>';
+        } else html += '<div class="dd-empty">No insulin data in this era yet.</div>';
+        html += '<div class="cap" style="margin-bottom:0;"><span style="display:inline-block;background:rgba(148,163,184,.15);border-radius:999px;padding:2px 10px;">Basal (long-acting) insulin stays constant across all eras — it is not charted; the pattern above is mealtime Humalog only.</span></div></div>';
+
+        // 4 — Glucose slots
+        html += '<div class="dd-card" style="border-top-color:#1f6f8b;background:linear-gradient(165deg,rgba(31,111,139,.30),rgba(31,111,139,.12));"><h3>Daily glucose pattern — peak windows</h3><div class="cap">Same slots as your 7-Day Balance: fasting, after lunch (1 PM) and evening (8 PM), from the hourly CGM averages.</div>';
+        function slotCol(name, sub, val, prev, color) {
+          return '<div class="dd-slot" style="background:' + color + ';"><div class="tag">' + name + " · " + sub + '</div><div class="big">' + (val != null ? Math.round(val) : "—") + ' <span style="font-size:13px;font-weight:600;opacity:.8;">mg/dL</span></div><div class="meta">' + (prev != null && val != null ? (val - prev >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round(val - prev)) + " vs previous era" : "era average") + '</div></div>';
+        }
+        if (st.days.length) {
+          html += '<div class="dd-slots">' + slotCol("Fasting", "morning peak", st.slots.f, pst ? pst.slots.f : null, "rgba(31,111,139,.14)") + slotCol("1 PM", "after lunch", st.slots.m, pst ? pst.slots.m : null, "rgba(229,141,32,.14)") + slotCol("8 PM", "evening", st.slots.e, pst ? pst.slots.e : null, "rgba(42,157,143,.14)") + '</div>';
+          html += '<div style="margin-top:10px;">' + multiSpark(st) + '</div><div class="cap" style="margin:4px 0 0;">7-day rolling averages — <span style="color:#1f6f8b;">fasting</span> · <span style="color:#e58d20;">1 PM</span> · <span style="color:#2a9d8f;">8 PM</span>.</div>';
+        } else html += '<div class="dd-empty">No CGM days in this era yet.</div>';
+        html += '</div>';
+
+        // 5 — Blood pressure
+        html += '<div class="dd-card" style="border-top-color:#0e9a78;background:linear-gradient(165deg,rgba(14,154,120,.30),rgba(14,154,120,.12));"><h3>Blood pressure</h3>';
+        if (st.bp) {
+          html += '<div><span class="dd-big">' + Math.round(st.bp.sys) + '/' + Math.round(st.bp.dia) + '</span><span style="color:#8fa9bf;font-size:12px;"> era average · ' + st.bp.n + ' readings</span>' + deltaChip(st.bp.sys, pst && pst.bp ? pst.bp.sys : null, " SYS", pv ? pv.dose + " era" : "") + '</div>';
+          if (st.bpWeeks.length > 1) html += '<div style="margin-top:8px;">' + bpSpark(st.bpWeeks) + '</div><div class="cap" style="margin:4px 0 0;">Weekly averages — <span style="color:#0e9a78;">systolic</span> · <span style="color:#2a9d8f;">diastolic</span>.</div>';
+        } else html += '<div class="dd-empty">No BP readings logged in this era yet.</div>';
+        html += '</div>';
+
+        el.innerHTML = html;
+      }
+      function multiSpark(st, era) {
+        var series = [
+          { hs: [5, 6, 7, 8], color: "#1f6f8b" }, { hs: [12, 13, 14], color: "#e58d20" }, { hs: [19, 20, 21], color: "#2a9d8f" }
+        ].map(function (s) {
+          var out = [];
+          st.days.forEach(function (d, i) { var sum = 0, n = 0; for (var j = Math.max(0, i - 6); j <= i; j++) { var v = slotPeak(st.days[j], s.hs); if (v != null) { sum += v; n++; } } if (n) out.push({ x: d.date, y: sum / n }); });
+          return { pts: out, color: s.color };
+        });
+        var all = []; series.forEach(function (s) { all = all.concat(s.pts.map(function (p) { return p.y; })); });
+        if (!all.length) return "";
+        var w = 980, h = 96, y0 = Math.min.apply(null, all), y1 = Math.max.apply(null, all), sp = (y1 - y0) || 1;
+        y0 -= sp * 0.2; y1 += sp * 0.2;
+        var t0 = ms(st.days[0].date), t1 = ms(st.days[st.days.length - 1].date); if (t1 === t0) t1 = t0 + 86400000;
+        var X = function (iso) { return 8 + (w - 16) * (ms(iso) - t0) / (t1 - t0); };
+        var Y = function (v) { return 6 + (h - 12) * (1 - (v - y0) / (y1 - y0)); };
+        var out = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;display:block;"><rect width="100%" height="100%" fill="#070d14"/>';
+        series.forEach(function (s) { if (s.pts.length > 1) out += '<path class="' + (s.color === "#1f6f8b" ? "ln-sky" : s.color === "#e58d20" ? "ln-amber" : "ln-violet") + '" d="' + s.pts.map(function (p, i) { return (i ? "L" : "M") + X(p.x).toFixed(1) + " " + Y(p.y).toFixed(1); }).join(" ") + '" fill="none" stroke="' + s.color + '" stroke-width="1.8"/>'; });
+        return out + '</svg>';
+      }
+      function bpSpark(weeks) {
+        var w = 980, h = 92;
+        var vals = []; weeks.forEach(function (k) { vals.push(k.sys, k.dia); });
+        var y0 = Math.min.apply(null, vals), y1 = Math.max.apply(null, vals), sp = (y1 - y0) || 1;
+        y0 -= sp * 0.25; y1 += sp * 0.25;
+        var t0 = ms(weeks[0].week), t1 = ms(weeks[weeks.length - 1].week); if (t1 === t0) t1 = t0 + 604800000;
+        var X = function (iso) { return 8 + (w - 16) * (ms(iso) - t0) / (t1 - t0); };
+        var Y = function (v) { return 6 + (h - 12) * (1 - (v - y0) / (y1 - y0)); };
+        function ser(key, color) { return '<path class="ln-rose" d="' + weeks.map(function (k, i) { return (i ? "L" : "M") + X(k.week).toFixed(1) + " " + Y(k[key]).toFixed(1); }).join(" ") + '" fill="none" stroke="' + color + '" stroke-width="1.8"/>' + weeks.map(function (k) { return '<circle cx="' + X(k.week).toFixed(1) + '" cy="' + Y(k[key]).toFixed(1) + '" r="2.2" fill="' + color + '"/>'; }).join(""); }
+        return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;display:block;"><rect width="100%" height="100%" fill="#070d14"/>' + ser("sys", "#0e9a78") + ser("dia", "#2a9d8f") + '</svg>';
+      }
+
+      // ---------- overall view: aligned timeline ----------
+      var W = 1040, PL = 48, PR = 16, PW = W - PL - PR;
+      function X(iso) { return PL + PW * (ms(iso) - ms(START)) / spanMs; }
+      function monthTicks() {
+        var out = "", d = new Date(ms(START));
+        d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+        while (d.getTime() < ms(END)) {
+          var iso = d.toISOString().slice(0, 10);
+          out += '<line x1="' + X(iso) + '" y1="0" x2="' + X(iso) + '" y2="999" stroke="rgba(149,177,199,.10)"/>'
+            + '<text x="' + X(iso) + '" y="999" font-size="10" fill="#5b7890">' + d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }) + '</text>';
+          d.setUTCMonth(d.getUTCMonth() + 1);
+        }
+        return out;
+      }
+      function goldLine(h) {
+        return '<line x1="' + X(DOSE_CHANGE) + '" y1="4" x2="' + X(DOSE_CHANGE) + '" y2="' + (h - 18) + '" stroke="#e58d20" stroke-width="1.4" stroke-dasharray="5 4" opacity="0.85"/>';
+      }
+      function xhLine(h) { return '<line class="xh" x1="-10" y1="0" x2="-10" y2="' + h + '" stroke="rgba(255,255,255,.45)" stroke-width="1"/>'; }
+      function panelBase(h, title, right) {
+        return '<svg class="dd-svg" viewBox="0 0 ' + W + ' ' + h + '" style="width:100%;height:auto;display:block;">'
+          + '<rect x="0" y="0" width="' + W + '" height="' + h + '" fill="#070d14"/>'
+          + monthTicks().replace(/y="999"/g, 'y="' + (h - 4) + '"').replace(/y2="999"/g, 'y2="' + (h - 16) + '"')
+          + '<text x="' + PL + '" y="17" font-size="12.5" font-weight="700" fill="#c7d8e6">' + title + '</text>'
+          + (right ? '<text x="' + (W - PR) + '" y="17" text-anchor="end" font-size="11" fill="#5b7890">' + right + '</text>' : "")
+          + goldLine(h) + xhLine(h);
+      }
+      var panels = [];
+      // Panel 0: Mounjaro dose steps (2.5 → 5 → 7.5)
+      (function () {
+        var h = 84, bot = h - 18;
+        var y25 = bot - 6, y5 = bot - 24, y75 = 34;
+        var sats = "";
+        var d = new Date(ms(START));
+        d.setUTCDate(d.getUTCDate() + ((6 - d.getUTCDay() + 7) % 7));
+        while (d.getTime() <= ms(END)) {
+          var iso = d.toISOString().slice(0, 10);
+          sats += '<text x="' + X(iso) + '" y="' + (bot + 2) + '" text-anchor="middle" font-size="10" fill="#e58d20">▼</text>';
+          d.setUTCDate(d.getUTCDate() + 7);
+        }
+        var step = '<path class="ln-amber" d="M ' + X(START) + ' ' + y25 + ' L ' + X("2026-06-24") + ' ' + y25 + ' L ' + X("2026-06-24") + ' ' + y5 + ' L ' + X(DOSE_CHANGE) + ' ' + y5 + ' L ' + X(DOSE_CHANGE) + ' ' + y75 + ' L ' + X(END) + ' ' + y75 + '" fill="none" stroke="#e58d20" stroke-width="2.2"/>'
+          + '<text x="' + (X(START) + 2) + '" y="' + (y25 - 4) + '" font-size="10.5" font-weight="700" fill="#1f6f8b">2.5</text>'
+          + '<text x="' + (X("2026-06-24") + 6) + '" y="' + (y5 - 5) + '" font-size="11" font-weight="700" fill="#e58d20">5 mg</text>'
+          + '<text x="' + (X(END) - 2) + '" y="' + (y75 - 5) + '" text-anchor="end" font-size="11" font-weight="700" fill="#ee6c4d">7.5 mg</text>';
+        panels.push('<div class="dd-panel">' + panelBase(h, "Mounjaro — Saturday dose", "▼ = injection day") + step + sats + '</svg></div>');
+      })();
+      // Panel 1: daily glucose
+      (function () {
+        var h = 190, top = 28, bot = h - 20, ph = bot - top;
+        var lo = 40, hi = 260;
+        var Y = function (v) { return top + ph * (1 - (v - lo) / (hi - lo)); };
+        var band = '<rect x="' + PL + '" y="' + Y(180) + '" width="' + PW + '" height="' + (Y(70) - Y(180)) + '" fill="rgba(42,157,143,.09)"/>';
+        var upper = days.map(function (d, i) { return (i ? "L" : "M") + X(d.date).toFixed(1) + " " + Y(d.max).toFixed(1); }).join(" ");
+        var lower = days.slice().reverse().map(function (d) { return "L" + X(d.date).toFixed(1) + " " + Y(d.min).toFixed(1); }).join(" ");
+        var line = days.map(function (d, i) { return (i ? "L" : "M") + X(d.date).toFixed(1) + " " + Y(d.avg).toFixed(1); }).join(" ");
+        var gdefs = '<defs><linearGradient id="gluG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6f8b" stop-opacity=".26"/><stop offset="1" stop-color="#1f6f8b" stop-opacity="0"/></linearGradient></defs>';
+        var garea = '<path d="' + line + " L" + X(END).toFixed(1) + " " + bot + " L" + X(START).toFixed(1) + " " + bot + ' Z" fill="url(#gluG)"/>';
+        panels.push('<div class="dd-panel">' + panelBase(h, "Glucose — daily average", "green band 70–180 · light band = min–max")
+          + gdefs + band + '<path d="' + upper + " " + lower + ' Z" fill="rgba(31,111,139,.13)"/>'
+          + garea + '<path class="ln-sky" d="' + line + '" fill="none" stroke="#1f6f8b" stroke-width="2"/>' + '</svg></div>');
+      })();
+      // Panel 2: Humalog
+      (function () {
+        var h = 150, top = 28, bot = h - 20, ph = bot - top;
+        var maxV = Math.max.apply(null, days.map(function (d) { return d.insulin_fast || 0; }).concat([10]));
+        var bw = Math.max(1.5, PW / days.length - 0.6);
+        var bars = days.map(function (d) {
+          var v = d.insulin_fast || 0, bh = ph * v / maxV;
+          return '<rect x="' + (X(d.date) - bw / 2).toFixed(1) + '" y="' + (bot - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="rgba(238,108,77,.85)"/>';
+        }).join("");
+        var roll = days.map(function (d, i) {
+          var s = 0, n = 0;
+          for (var j = Math.max(0, i - 6); j <= i; j++) { s += days[j].insulin_fast || 0; n++; }
+          var v = s / n;
+          return (i ? "L" : "M") + X(d.date).toFixed(1) + " " + (bot - ph * v / maxV).toFixed(1);
+        }).join(" ");
+        panels.push('<div class="dd-panel">' + panelBase(h, "Humalog — units per day", "line = 7-day average")
+          + bars + '<path d="' + roll + '" fill="none" stroke="#fff" stroke-width="1.4" opacity="0.85"/>' + '</svg></div>');
+      })();
+      // Panel 3: BP weekly
+      var bpWeeksAll = [];
+      (function () {
+        var rows = (window.BP_DASH_DATA || []).filter(function (r) { return r.date >= START && r.date <= END; });
+        var byWeek = {};
+        rows.forEach(function (r) {
+          var d = new Date(ms(r.date)); d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+          var k = d.toISOString().slice(0, 10);
+          (byWeek[k] = byWeek[k] || []).push(r);
+        });
+        Object.keys(byWeek).sort().forEach(function (k) {
+          var rs = byWeek[k];
+          bpWeeksAll.push({ week: k, sys: rs.reduce(function (s, r) { return s + (+r.systolic); }, 0) / rs.length, dia: rs.reduce(function (s, r) { return s + (+r.diastolic); }, 0) / rs.length, n: rs.length });
+        });
+        var h = 170, top = 28, bot = h - 20, ph = bot - top, lo = 40, hi = 170;
+        var Y = function (v) { return top + ph * (1 - (v - lo) / (hi - lo)); };
+        function series(key, color) {
+          var p = bpWeeksAll.map(function (w, i) { return (i ? "L" : "M") + X(w.week).toFixed(1) + " " + Y(key === "sys" ? w.sys : w.dia).toFixed(1); }).join(" ");
+          var dots = bpWeeksAll.map(function (w) { var v = key === "sys" ? w.sys : w.dia; return '<circle cx="' + X(w.week).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="2.4" fill="' + color + '"/>'; }).join("");
+          return '<path class="' + (key === "sys" ? "ln-rose" : "ln-rose") + '" d="' + p + '" fill="none" stroke="' + color + '" stroke-width="2"/>' + dots;
+        }
+        panels.push('<div class="dd-panel">' + panelBase(h, "Blood pressure — weekly average", "emerald SYS · teal DIA")
+          + series("sys", "#0e9a78") + series("dia", "#2a9d8f") + '</svg></div>');
+      })();
+      // Panel 4: body composition
+      (function () {
+        var h = 160, top = 28, bot = h - 20, ph = bot - top;
+        function series(key, color, fmt) {
+          if (scans.length < 2) return "";
+          var vals = scans.map(function (s) { return Number(s[key]); });
+          var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = (hi - lo) || 1;
+          lo -= span * 0.3; hi += span * 0.3;
+          var Y = function (v) { return top + ph * (1 - (v - lo) / (hi - lo)); };
+          var p = scans.map(function (s, i) { return (i ? "L" : "M") + X(s.date).toFixed(1) + " " + Y(Number(s[key])).toFixed(1); }).join(" ");
+          var dots = scans.map(function (s) {
+            var v = Number(s[key]);
+            return '<circle cx="' + X(s.date).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="3.4" fill="' + color + '" stroke="#0d1626"/>'
+              + '<text x="' + X(s.date).toFixed(1) + '" y="' + (Y(v) - 8).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="' + color + '">' + fmt(v) + '</text>';
+          }).join("");
+          return '<path class="' + (color === "#2a9d8f" ? "ln-green" : "ln-green") + '" d="' + p + '" fill="none" stroke="' + color + '" stroke-width="2"/>' + dots;
+        }
+        panels.push('<div class="dd-panel">' + panelBase(h, "Body composition — InBody scans", "green weight (lb) · mint body fat (%)")
+          + series("scan_weight_lb", "#2a9d8f", function (v) { return v.toFixed(1); })
+          + series("body_fat_pct", "#0e9a78", function (v) { return v.toFixed(1); }) + '</svg></div>');
+      })();
+      var PTINT = ["rgba(229,141,32,.32)", "rgba(31,111,139,.32)", "rgba(238,108,77,.32)", "rgba(14,154,120,.30)", "rgba(42,157,143,.30)"];
+      var PTITLE = ["#f4f8fc", "#f4f8fc", "#f4f8fc", "#f4f8fc", "#f4f8fc"];
+      panels = panels.map(function (p, i) { return p.replace('<div class="dd-panel">', '<div class="dd-panel" style="background:linear-gradient(170deg,' + (PTINT[i] || "rgba(255,255,255,.05)") + ', rgba(47,63,84,.55));">').replace('fill="#c7d8e6"', 'fill="' + (PTITLE[i] || "#c7d8e6") + '"'); });
+      document.getElementById("dd-timeline").innerHTML = panels.join("");
+
+      // crosshair
+      var readout = document.getElementById("dd-readout");
+      var timeline = document.getElementById("dd-timeline");
+      var dayByDate = {};
+      days.forEach(function (d) { dayByDate[d.date] = d; });
+      function nearestDay(iso) {
+        if (dayByDate[iso]) return dayByDate[iso];
+        var best = null, bd = 1e15;
+        days.forEach(function (d) { var dd = Math.abs(ms(d.date) - ms(iso)); if (dd < bd) { bd = dd; best = d; } });
+        return best;
+      }
+      function nearestWeek(iso) {
+        var best = null, bd = 1e15;
+        bpWeeksAll.forEach(function (w) { var dd = Math.abs(ms(w.week) - ms(iso)); if (dd < bd) { bd = dd; best = w; } });
+        return best;
+      }
+      timeline.addEventListener("pointermove", function (ev) {
+        var rect = timeline.getBoundingClientRect();
+        var frac = (ev.clientX - rect.left) / rect.width;
+        var plotFrac = (frac * W - PL) / PW;
+        if (plotFrac < 0 || plotFrac > 1) return;
+        var t = ms(START) + plotFrac * spanMs;
+        var iso = new Date(t).toISOString().slice(0, 10);
+        var x = PL + plotFrac * PW;
+        timeline.querySelectorAll(".xh").forEach(function (l) { l.setAttribute("x1", x); l.setAttribute("x2", x); });
+        var d = nearestDay(iso), w = nearestWeek(iso);
+        var parts = ["<b>" + fmtDate(iso) + "</b>"];
+        if (d) parts.push("Glucose avg " + d.avg + " · Humalog " + (d.insulin_fast || 0) + " u");
+        if (w) parts.push("BP week " + Math.round(w.sys) + "/" + Math.round(w.dia));
+        readout.innerHTML = parts.join(" &nbsp;·&nbsp; ");
+      });
+
+      // dose rhythm (traces)
+      (function () {
+        var traces = D.traces || {};
+        var dates = Object.keys(traces);
+        var slots = [
+          { name: "Morning", sub: "5 AM – 12 PM", h: [5, 12], bg: "rgba(31,111,139,.14)" },
+          { name: "Afternoon", sub: "12 – 5 PM", h: [12, 17], bg: "rgba(229,141,32,.14)" },
+          { name: "Evening", sub: "5 – 11 PM", h: [17, 23], bg: "rgba(42,157,143,.14)" }
+        ];
+        var basalTot = 0, basalDays = {};
+        dates.forEach(function (date) {
+          (traces[date].ins || []).forEach(function (e) { if (e[2] === "Long-Acting") { basalTot += e[1]; basalDays[date] = 1; } });
+        });
+        slots.forEach(function (s) { s.ins = 0; s.g = []; });
+        dates.forEach(function (date) {
+          var t = traces[date];
+          slots.forEach(function (s) {
+            (t.ins || []).forEach(function (e) { var hh = +e[0].slice(0, 2); if (e[2] === "Fast-Acting" && hh >= s.h[0] && hh < s.h[1]) s.ins += e[1]; });
+            (t.g || []).forEach(function (p) { var hh = +p[0].slice(0, 2); if (hh >= s.h[0] && hh < s.h[1]) s.g.push(p[1]); });
+          });
+        });
+        var n = Math.max(1, dates.length);
+        document.getElementById("dd-slots").innerHTML = slots.map(function (s) {
+          var avgG = s.g.length ? Math.round(s.g.reduce(function (a, b) { return a + b; }, 0) / s.g.length) : "—";
+          return '<div class="dd-slot" style="background:' + s.bg + ';"><div class="tag">' + s.name + " · " + s.sub + '</div>'
+            + '<div class="big">' + (s.ins / n).toFixed(1) + ' u <span style="font-size:13px;font-weight:600;opacity:.8;">Humalog / day</span></div>'
+            + '<div class="meta">Average glucose in this window: <b>' + avgG + " mg/dL</b></div></div>";
+        }).join("");
+        var bd = Object.keys(basalDays).length;
+        document.getElementById("dd-basal").textContent = bd ? "Long-acting (basal) insulin averages " + (basalTot / bd).toFixed(1) + " units/day across the same period — steady, so the pattern above is the mealtime insulin." : "";
+      })();
+
+      // ---------- story timeline + metabolic markers ----------
+      function renderStory() {
+        var miles = [
+          { when: "Feb 12, 2026", what: "Baseline labs", det: "TSH 12.7 · A1c 6.5 · weight 168 lb — before any treatment", color: "#94a3b8" },
+          { when: "Feb 2026", what: "Levothyroxine started", det: "Thyroid treatment begins, to bring the TSH down", color: "#1f6f8b" },
+          { when: "Apr 24, 2026", what: "Mounjaro 2.5 mg", det: "First dose · every Saturday morning", color: "#1f6f8b" },
+          { when: "Jun 24, 2026", what: "Mounjaro 5 mg", det: "Dose increase after two months", color: "#e58d20" },
+          { when: "Oct 17, 2026", what: "Mounjaro 7.5 mg", det: "Dose increase · current dose", color: "#ee6c4d" }
+        ];
+        document.getElementById("dd-story").innerHTML = '<div class="dd-story">' + miles.map(function (m) {
+          return '<div class="dd-mile"><span class="dot" style="background:' + m.color + ';"></span><div class="when" style="color:' + m.color + ';">' + m.when + '</div><div class="what">' + m.what + '</div><div class="det">' + m.det + '</div></div>';
+        }).join("") + '</div>';
+      }
+      var MARKERS = [
+        { k: "tsh_uiu_ml", name: "TSH", unit: "µIU/mL", color: "#1f6f8b", group: "Thyroid" },
+        { k: "hba1c_pct", name: "HbA1c", unit: "%", color: "#1f6f8b", group: "Glucose" },
+        { k: "glucose_mg_dl", name: "Fasting glucose", unit: "mg/dL", color: "#ee6c4d", group: "Glucose" },
+        { k: "total_chol_mg_dl", name: "Total cholesterol", unit: "mg/dL", color: "#e58d20", group: "Lipids" },
+        { k: "ldl_mg_dl", name: "LDL", unit: "mg/dL", color: "#1f6f8b", group: "Lipids" },
+        { k: "hdl_mg_dl", name: "HDL", unit: "mg/dL", color: "#ee6c4d", group: "Lipids" },
+        { k: "triglycerides_mg_dl", name: "Triglycerides", unit: "mg/dL", color: "#2a9d8f", group: "Lipids" },
+        { k: "creatinine_mg_dl", name: "Creatinine", unit: "mg/dL", color: "#1f6f8b", group: "Kidney" },
+        { k: "egfr_ml_min_1_73", name: "eGFR", unit: "mL/min", color: "#ee6c4d", group: "Kidney" },
+        { k: "bun_mg_dl", name: "BUN", unit: "mg/dL", color: "#1f6f8b", group: "Kidney" }
+      ];
+      function fmtVal(v) { return Math.round(v * 100) / 100; }
+      function renderMarkers(labs) {
+        var dated = labs.filter(function (r) { return r.date && r.date >= "2026-02-01"; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+        var html = MARKERS.map(function (m) {
+          var pts = dated.filter(function (r) { return r[m.k] != null; }).map(function (r) { return { x: r.date, y: +r[m.k] }; });
+          if (!pts.length) return "";
+          var f = pts[0], l = pts[pts.length - 1], d = l.y - f.y;
+          var dTxt = pts.length < 2 ? "single reading so far" : (d === 0 ? "no change since baseline" : (d > 0 ? "▲ +" : "▼ −") + (Math.abs(d) >= 10 ? Math.round(Math.abs(d)) : Math.abs(d).toFixed(1)) + " " + m.unit + " since baseline");
+          return '<div class="dd-marker" style="border-top-color:' + m.color + ';border-color:' + m.color + '80;background:linear-gradient(160deg,' + m.color + '4d, ' + m.color + '26 55%, ' + m.color + '1a);"><div class="mk-name">' + m.name + '<span style="background:' + m.color + '2b;color:' + m.color + ';padding:2px 8px;border-radius:999px;">' + m.group + '</span></div>'
+            + '<div class="mk-val">' + fmtVal(l.y) + ' <small>' + m.unit + " · " + fmtShort(l.x) + '</small></div>'
+            + '<div class="mk-sub">' + fmtShort(f.x) + " baseline: " + fmtVal(f.y) + " → latest: " + fmtVal(l.y) + '</div>'
+            + '<div class="mk-delta">' + dTxt + '</div>'
+            + sparkSVG(pts, 300, 54, m.color, true) + '</div>';
+        }).join("");
+        document.getElementById("dd-markers").innerHTML = html;
+      }
+
+      // labs: A1c chart (with era shading) + chips; sets LABS for era view
+      fetch("./consolidated_labs.json").then(function (r) { return r.json(); }).then(function (labs) {
+        LABS = labs;
+        renderMarkers(labs);
+        var dated = labs.filter(function (r) { return r.date; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+        var a1c = dated.filter(function (r) { return r.hba1c_pct != null && r.date >= "2025-01-01"; });
+        var W2 = 1040, h = 176, top = 34, bot = h - 22, ph = bot - top;
+        var t0 = ms("2025-01-01"), t1 = ms(END);
+        var X2 = function (iso) { return PL + PW * (ms(iso) - t0) / (t1 - t0); };
+        var lo = 5.8, hi = 8.2;
+        var Y = function (v) { return top + ph * (1 - (v - lo) / (hi - lo)); };
+        var shade = ERAS.map(function (e) {
+          var x1 = Math.max(PL, X2(e.from)), x2 = Math.min(W2 - PR, X2(e.to < END ? e.to : END));
+          return '<rect x="' + x1.toFixed(1) + '" y="24" width="' + Math.max(0, x2 - x1).toFixed(1) + '" height="' + (bot - 24) + '" fill="' + e.color + '" opacity="0.07"/>'
+            + '<text x="' + (x1 + 5) + '" y="20" font-size="10" font-weight="700" fill="' + e.color + '">' + e.dose + '</text>';
+        }).join("");
+        var line = a1c.map(function (r, i) { return (i ? "L" : "M") + X2(r.date).toFixed(1) + " " + Y(r.hba1c_pct).toFixed(1); }).join(" ");
+        var dots = a1c.map(function (r) {
+          return '<circle cx="' + X2(r.date).toFixed(1) + '" cy="' + Y(r.hba1c_pct).toFixed(1) + '" r="3.4" fill="#1f6f8b" stroke="#0d1626"/>'
+            + '<text x="' + X2(r.date).toFixed(1) + '" y="' + (Y(r.hba1c_pct) - 9).toFixed(1) + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1f6f8b">' + r.hba1c_pct.toFixed(1) + '</text>'
+            + '<text x="' + X2(r.date).toFixed(1) + '" y="' + (h - 6) + '" text-anchor="middle" font-size="9.5" fill="#5b7890">' + fmtShort(r.date) + " '" + r.date.slice(2, 4) + '</text>';
+        }).join("");
+        var mjX = X2("2026-04-24");
+        var mj = '<line x1="' + mjX + '" y1="26" x2="' + mjX + '" y2="' + (h - 20) + '" stroke="#e58d20" stroke-width="1.3" stroke-dasharray="5 4"/>'
+          + '<text x="' + (mjX + 5) + '" y="' + (h - 24) + '" font-size="10.5" font-weight="700" fill="#e58d20">Mounjaro started Apr 24, 2026</text>';
+        document.getElementById("dd-a1c").innerHTML = '<div class="dd-panel"><svg viewBox="0 0 ' + W2 + ' ' + h + '" style="width:100%;height:auto;display:block;">'
+          + '<rect x="0" y="0" width="' + W2 + '" height="' + h + '" fill="#070d14"/>'
+          + shade
+          + '<text x="' + PL + '" y="15" font-size="12.5" font-weight="700" fill="#f4f8fc">HbA1c (%) — lab results · background shading = Mounjaro dose eras</text>'
+          + mj + '<path class="ln-sky" d="' + line + '" fill="none" stroke="#1f6f8b" stroke-width="2"/>' + dots + '</svg></div>';
+        function pick(k) { for (var i = dated.length - 1; i >= 0; i--) if (dated[i][k] != null) return [dated[i][k], dated[i].date]; return null; }
+        function labChip(tag, k, unit) {
+          var p = pick(k); if (!p) return "";
+          return '<div class="dd-chip" style="background:rgba(31,111,139,.12);"><span class="t">' + tag + '</span><span class="v">' + p[0] + ' <span style="font-size:11px;font-weight:600;">' + unit + '</span></span><span class="s">' + fmtDate(p[1]) + '</span></div>';
+        }
+        var latestA1c = a1c[a1c.length - 1];
+        document.getElementById("dd-lab-chips").innerHTML =
+          (latestA1c ? '<div class="dd-chip" style="background:rgba(31,111,139,.18);"><span class="t">HbA1c · latest</span><span class="v">' + latestA1c.hba1c_pct.toFixed(1) + '%</span><span class="s">' + fmtDate(latestA1c.date) + '</span></div>' : "")
+          + labChip("Fasting glucose", "glucose_mg_dl", "mg/dL")
+          + labChip("LDL", "ldl_mg_dl", "mg/dL")
+          + labChip("HDL", "hdl_mg_dl", "mg/dL")
+          + labChip("Triglycerides", "triglycerides_mg_dl", "mg/dL")
+          + labChip("Creatinine", "creatinine_mg_dl", "mg/dL")
+          + labChip("eGFR", "egfr_ml_min_1_73", "mL/min");
+        if (MODE !== "all") { renderEra(eraById(MODE)); renderChips(); }
+      }).catch(function () {
+        document.getElementById("dd-a1c").innerHTML = '<div class="dd-note">Labs could not be loaded in this preview.</div>';
+        document.getElementById("dd-markers").innerHTML = '<div class="dd-note">Labs could not be loaded in this preview.</div>';
+      });
+
+      // init
+      renderStory();
+      renderTabs();
+      renderChips();
+    })();
+  </script>
+  <script src="./static/js/shell.js"></script>
+</body>
+</html>
