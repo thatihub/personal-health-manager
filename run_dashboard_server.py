@@ -201,9 +201,8 @@ class DashboardHandler(
             self._handle_ag_import_commit()
             return
         if self.path == '/api/admin/upload-bp-csv':
-            if self._require_admin_auth():
-                return
-            self._handle_admin_bp_upload()
+            # Retired Dec 4, 2026: blood pressure now syncs from OMRON cloud.
+            self._json(410, {"ok": False, "error": "BP CSV uploads are retired — blood pressure now syncs from OMRON cloud on the Blood Pressure page."})
             return
         if self.path == '/api/admin/upload-pdf':
             if self._require_admin_auth():

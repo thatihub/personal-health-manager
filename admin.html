@@ -32,15 +32,9 @@
       </article>
 
       <article class="card admin-card" style="border-top: 3px solid #73ecb4 !important;">
-        <h3>Blood Pressure CSV Ingestor</h3>
+        <h3>Blood Pressure — OMRON cloud</h3>
         <div class="card-body">
-          <div class="card-desc">Ingest BP logs from your monitoring app (e.g., Apple Health CSV). Automatically matches duplicate timestamps and appends new systolic/diastolic rows.</div>
-          <div class="upload-control">
-            <div class="file-input-wrapper">
-              <input id="bp-file" type="file" accept=".csv,text/csv" />
-            </div>
-            <button class="btn" id="upload-bp" type="button">Upload BP CSV</button>
-          </div>
+          <div class="card-desc">Blood pressure now syncs straight from OMRON's cloud. Open the Blood Pressure page and tap Sync now — CSV uploads are retired. Every reading on file (1,084, Feb 20 – Nov 29, 2026) was verified to already live in the cloud.</div>
         </div>
       </article>
 
@@ -337,34 +331,6 @@
         setStatus(`Done.\nUploaded: ${out.uploaded}\nParsing/Rebuild: complete.\nRefresh Lab Results Dashboard now.`);
       } catch (err) {
         setStatus(`PDF upload failed: ${err.message || err}`);
-      }
-    });
-
-    document.getElementById("upload-bp").addEventListener("click", async () => {
-      const input = document.getElementById("bp-file");
-      const file = input.files && input.files[0];
-      if (!file) {
-        setStatus("Select a BP CSV file first.");
-        return;
-      }
-      setStatus(`Uploading BP CSV: ${file.name}...`);
-      try {
-        const form = new FormData();
-        form.append("file", file);
-        const res = await fetch("/api/admin/upload-bp-csv", { method: "POST", body: form });
-        const text = await res.text();
-        let out = {};
-        try { out = JSON.parse(text); } catch (_e) { out = { ok: false, error: text || "Non-JSON response" }; }
-        if (!res.ok || !out.ok) {
-          const preview = out.preview ? `\nPreview:\n${String(out.preview).slice(0, 220)}` : "";
-          setStatus(`BP upload failed (${res.status}): ${out.error || "Unknown error"}${preview}`);
-          return;
-        }
-        setStatus(
-          `BP upload complete.\nFile: ${out.uploaded_file}\nParsed rows: ${out.parsed_rows}\nAppended new rows: ${out.appended_rows}\nTotal stored rows: ${out.total_rows}\nOpen Blood Pressure page to view last 90 days.`
-        );
-      } catch (err) {
-        setStatus(`BP upload failed: ${err.message || err}`);
       }
     });
 
