@@ -21,7 +21,7 @@
   function render(st, msg, isErr, forceForm) {
     var inner = '<div class="card sync-card"><div class="sync-row"><div class="sync-title">🩺 OMRON cloud</div>';
     if (st && st.configured && !forceForm) {
-      inner += '<div class="sync-status">' + (st.last_sync ? "Last synced " + esc(fmtSync(st.last_sync)) : "Connected — not synced yet") + '</div>';
+      inner += '<div class="sync-status">' + (st.last_sync ? "Last synced " + esc(fmtSync(st.last_sync)) : "Connected — not synced yet") + (st.auto_sync ? " · 🔄 Auto-sync daily" : "") + '</div>';
       inner += '<button type="button" class="sync-btn" id="om-sync">⟳ Sync now</button>';
       inner += '<button type="button" class="sync-linkbtn" id="om-replace">Use different account</button>';
     } else {

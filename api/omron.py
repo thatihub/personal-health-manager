@@ -21,12 +21,21 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from api import config
+from api.bp import BPMixin
+from api.core import CoreMixin
+from api.labs import LabsMixin
+from api.uploads import UploadsMixin
+from api.weight import WeightMixin
+
+AUTO_SYNC_HOUR = 7  # daily auto-sync: first server tick at/after 7 AM local
+_last_auto_attempt: datetime | None = None
 
 API_BASE = "https://oi-api.ohiomron.com"
 CONFIG_PATH = config.PROJECT_DIR / "omron_config.json"
@@ -115,6 +124,80 @@ def _pull_readings(token: str) -> list[dict]:
     return readings
 
 
+class _SyncRunner(BPMixin, UploadsMixin, LabsMixin, WeightMixin, CoreMixin):
+    """Bare runner so the auto-sync thread can use the same file helpers
+    (BP read/merge/write + static export) as the request handler, with no
+    request context. Same pattern as the server's StaticExporter."""
+
+
+def run_omron_sync() -> dict:
+    """Login, pull every cloud reading, merge into the BP records.
+    Shared by the Sync button handler and the daily auto-sync thread.
+    Raises RuntimeError: "not_configured" or a user-facing message.
+    Callers own SYNC_LOCK."""
+    cfg = _load_cfg()
+    if not (cfg.get("email") and cfg.get("password")):
+        raise RuntimeError("not_configured")
+    token = _login(cfg)
+    incoming = _pull_readings(token)
+    if not incoming:
+        raise RuntimeError("OMRON cloud returned no readings.")
+    runner = _SyncRunner()
+    existing = runner._read_existing_bp()
+    merged, added = runner._merge_bp_rows(existing, incoming)
+    runner._write_bp_rows(merged)
+    runner._export_static_files()
+    cfg = _load_cfg()
+    cfg["last_sync"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    _save_cfg(cfg)
+    dates = sorted(r["date"] for r in incoming)
+    return {
+        "pulled": len(incoming),
+        "appended": added,
+        "total_rows": len(merged),
+        "range": {"start": dates[0], "end": dates[-1]},
+        "synced_at": cfg["last_sync"],
+    }
+
+
+def _auto_sync_due(cfg: dict) -> bool:
+    if not (cfg.get("email") and cfg.get("password")):
+        return False
+    now = datetime.now()
+    if now.hour < AUTO_SYNC_HOUR:
+        return False
+    last = cfg.get("last_sync") or ""
+    return not last.startswith(now.strftime("%Y-%m-%d"))
+
+
+def omron_auto_sync_loop() -> None:
+    """Daily in-app auto-sync: checks every 10 minutes; on the first tick
+    at/after 7 AM local with no sync yet today, runs one sync. Retries a
+    failed attempt at most hourly. Started once from the server's main().
+    Zero Muse tokens — the app does it itself, like the Dexcom loop."""
+    global _last_auto_attempt
+    while True:
+        time.sleep(600)
+        try:
+            cfg = _load_cfg()
+            if not _auto_sync_due(cfg):
+                continue
+            if _last_auto_attempt and datetime.now() - _last_auto_attempt < timedelta(hours=1):
+                continue
+            if not SYNC_LOCK.acquire(blocking=False):
+                continue
+            _last_auto_attempt = datetime.now()
+            try:
+                res = run_omron_sync()
+                print(f"[omron] auto-sync ok: {res['pulled']} readings, {res['appended']} new", flush=True)
+            except Exception as e:
+                print(f"[omron] auto-sync failed: {e}", flush=True)
+            finally:
+                SYNC_LOCK.release()
+        except Exception as e:
+            print(f"[omron] auto-sync tick skipped: {e}", flush=True)
+
+
 class OmronMixin:
     def _handle_omron_status(self) -> None:
         cfg = _load_cfg()
@@ -122,6 +205,7 @@ class OmronMixin:
             "ok": True,
             "configured": bool(cfg.get("email") and cfg.get("password")),
             "last_sync": cfg.get("last_sync"),
+            "auto_sync": "daily",
         })
 
     def _handle_omron_config(self) -> None:
@@ -148,34 +232,14 @@ class OmronMixin:
             self._json(409, {"ok": False, "error": "A sync is already running — one moment."})
             return
         try:
-            cfg = _load_cfg()
-            if not (cfg.get("email") and cfg.get("password")):
-                self._json(400, {"ok": False, "error": "not_configured"})
-                return
             try:
-                token = _login(cfg)
-                incoming = _pull_readings(token)
+                res = run_omron_sync()
             except RuntimeError as e:
-                self._json(502, {"ok": False, "error": str(e)})
+                if str(e) == "not_configured":
+                    self._json(400, {"ok": False, "error": "not_configured"})
+                else:
+                    self._json(502, {"ok": False, "error": str(e)})
                 return
-            if not incoming:
-                self._json(502, {"ok": False, "error": "OMRON cloud returned no readings."})
-                return
-            existing = self._read_existing_bp()
-            merged, added = self._merge_bp_rows(existing, incoming)
-            self._write_bp_rows(merged)
-            self._export_static_files()
-            cfg = _load_cfg()
-            cfg["last_sync"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-            _save_cfg(cfg)
-            dates = sorted(r["date"] for r in incoming)
-            self._json(200, {
-                "ok": True,
-                "pulled": len(incoming),
-                "appended": added,
-                "total_rows": len(merged),
-                "range": {"start": dates[0], "end": dates[-1]},
-                "synced_at": cfg["last_sync"],
-            })
+            self._json(200, {"ok": True, **res})
         finally:
             SYNC_LOCK.release()

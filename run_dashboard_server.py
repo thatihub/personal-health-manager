@@ -24,7 +24,7 @@ from api.auth import AuthMixin
 from api.bp import BPMixin
 from api.core import CoreMixin
 from api.dexcom import DexcomMixin, auto_sync_loop
-from api.omron import OmronMixin
+from api.omron import OmronMixin, omron_auto_sync_loop
 from api.labs import LabsMixin
 from api.records import RecordsMixin
 from api.uploads import UploadsMixin
@@ -373,6 +373,8 @@ def main() -> None:
     # Daily Dexcom auto-sync (in-app; first tick at/after 7 AM local if the
     # day has no sync yet). Daemon thread, never blocks shutdown.
     threading.Thread(target=auto_sync_loop, daemon=True).start()
+    # Daily OMRON auto-sync, same pattern: first tick at/after 7 AM local.
+    threading.Thread(target=omron_auto_sync_loop, daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), DashboardHandler)
     print(
         f"Personal Health Manager running at http://{args.host}:{args.port}/index.html"
