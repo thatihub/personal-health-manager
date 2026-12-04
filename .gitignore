@@ -32,19 +32,10 @@ __pycache__/
 
 # --- local env ---
 dexcom_config.json
+omron_config.json
 .env
 .env.*
 !.env.example
 
 # --- logs ---
 *.log
-
-# --- apple health refresh data (generated, rebuilt on refresh) ---
-apple_health_extra_data.js
-body_scale_data.js
-workout_data.js
-glucose_data.js
-
-# --- apple health refresh runtime state ---
-apple_health_refresh_request.json
-apple_health_status.json

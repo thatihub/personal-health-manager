@@ -6,19 +6,11 @@
   <title>Blood Pressure (Three-Month Comparison)</title>
   
   <link rel="stylesheet" href="./static/css/theme.css" />
-  <style>
-    /* Blood Pressure Monitor block: collapsed by default, hero is the tap header */
-    #manual-bp-hero { cursor: pointer; }
-    #manual-bp-hero .manual-bp-chevron { display: inline-block; transition: transform 0.2s; }
-    #manual-bp-wrap.collapsed #manual-bp-body { display: none; }
-    #manual-bp-wrap.collapsed .manual-bp-chevron { transform: rotate(-90deg); }
-  </style>
   <script src="./static/js/app.js"></script>
   <script src="./static/js/charts.js"></script>
   <script>
     document.write('<script src="./bp_data.js?ts=' + Date.now() + '"><\/script>');
     document.write('<script src="./heart_data.js?ts=' + Date.now() + '"><\/script>');
-    document.write('<script src="./apple_health_extra_data.js?ts=' + Date.now() + '"><\/script>');
   </script>
 </head>
 <body data-page="bp">
@@ -34,14 +26,13 @@
     
     <h1>Blood Pressure</h1>
     <div class="sub">Three-month comparison and current-period readings (SYS, DIAS, Pulse).</div>
+    <div id="omron-bar"></div>
     <section id="bp-comparison" aria-label="Three-month blood pressure comparison"></section>
     <section id="heart-comparison" aria-label="Heart rate and HRV comparison"></section>
-    <div id="manual-bp-wrap" class="collapsed">
-    <section class="hero" id="manual-bp-hero" onclick="toggleManualBp()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleManualBp();}" role="button" tabindex="0" aria-expanded="false">
-      <div class="hero-title">Blood Pressure Monitor <span class="manual-bp-chevron">▼</span></div>
-      <div class="hero-sub">Professional view with separate SYS, DIAS, and Pulse trend panels. Tap to expand.</div>
+    <section class="hero">
+      <div class="hero-title">Blood Pressure Monitor</div>
+      <div class="hero-sub">Professional view with separate SYS, DIAS, and Pulse trend panels.</div>
     </section>
-    <div id="manual-bp-body">
 
     <div class="view-toggle-container">
       <div class="view-toggle">
@@ -86,53 +77,10 @@
         <tbody id="bp-body"></tbody>
       </table>
     </section>
-    </div>
-    </div>
-    <section class="card" id="ah-bp-view" style="margin-top:14px;">
-      <div class="mini-head">
-        <h3>Blood Pressure from Apple Health (OMRON)</h3>
-        <span class="mini-meta" id="ah-bp-meta">-</span>
-      </div>
-      <div class="sub">Daily averages from your OMRON cuff via Apple Health. New readings appear here automatically after each Apple Health refresh.</div>
-      <div class="view-toggle" role="group" aria-label="Apple Health blood pressure data view" style="margin:12px 0;">
-        <button id="ah-btn-table" class="toggle-btn" type="button" onclick="setAhDataView('table')" aria-pressed="false">Table</button>
-        <button id="ah-btn-charts" class="toggle-btn active" type="button" onclick="setAhDataView('charts')" aria-pressed="true">Charts</button>
-      </div>
-      <div id="ah-bp-table-view" class="hidden" style="overflow:auto; max-height:520px;">
-        <table>
-          <thead><tr><th>Date</th><th>SYS</th><th>DIAS</th><th title="Pulse Pressure (Systolic - Diastolic). Normal range: 40-60 mmHg.">PP <span style="font-size: 11.5px; cursor: help; opacity: 0.8;">ⓘ</span></th></tr></thead>
-          <tbody id="ah-bp-body"></tbody>
-        </table>
-      </div>
-      <div id="ah-bp-charts-view">
-        <div class="chart-grid">
-          <div class="mini">
-            <div class="mini-head">
-              <h3>SYS (mmHg)</h3>
-              <span class="mini-meta" id="ah-meta-sys">-</span>
-            </div>
-            <svg id="ah-chart-sys"></svg>
-          </div>
-          <div class="mini">
-            <div class="mini-head">
-              <h3>DIAS (mmHg)</h3>
-              <span class="mini-meta" id="ah-meta-dias">-</span>
-            </div>
-            <svg id="ah-chart-dias"></svg>
-          </div>
-          <div class="mini">
-            <div class="mini-head">
-              <h3>PP (mmHg)</h3>
-              <span class="mini-meta" id="ah-meta-pp">-</span>
-            </div>
-            <svg id="ah-chart-pp"></svg>
-          </div>
-        </div>
-      </div>
-    </section>
   </div>
 
   <script src="./bp_comparison.js?v=20261014"></script>
+  <script src="./omron_bar.js?v=20261203-1"></script>
   <script src="./heart_comparison.js?v=20261014"></script>
   <script>
     function fmtDate(iso) {
@@ -350,74 +298,6 @@
       drawSingle(rows, "bp-chart-pulse", "pulse", "#ffb073", "meta-pulse");
     }
 
-    function renderAppleHealthBP() {
-      const body = document.getElementById("ah-bp-body");
-      const meta = document.getElementById("ah-bp-meta");
-      if (!body) return;
-      const days = ((window.APPLE_HEALTH_EXTRA && window.APPLE_HEALTH_EXTRA.days) || [])
-        .filter(d => d.bp_sys != null && d.bp_dia != null)
-        .slice().sort((a, b) => b.date.localeCompare(a.date));
-      if (meta) meta.textContent = days.length ? `${days.length} days` : "No readings yet";
-      if (!days.length) {
-        body.innerHTML = `<tr><td colspan="4" class="empty">No blood pressure readings from Apple Health yet.</td></tr>`;
-        return;
-      }
-      body.innerHTML = days.map(d => {
-        const sys = Math.round(d.bp_sys);
-        const dia = Math.round(d.bp_dia);
-        const pp = sys - dia;
-        let ppColor = '#85f2b8';
-        if (pp > 60) ppColor = '#ff8fa0';
-        else if (pp < 40) ppColor = '#ffd081';
-        return `<tr>
-          <td>${fmtDate(d.date)}</td>
-          <td>${sys}</td>
-          <td>${dia}</td>
-          <td style="color: ${ppColor} !important;">${pp}</td>
-        </tr>`;
-      }).join("");
-      if (ahDataView === "charts") requestAnimationFrame(drawAhBpCharts);
-    }
-
-    let ahDataView = "charts";
-
-    function setAhDataView(view) {
-      ahDataView = view;
-      const chartsActive = view === "charts";
-      document.getElementById("ah-bp-table-view").classList.toggle("hidden", chartsActive);
-      document.getElementById("ah-bp-charts-view").classList.toggle("hidden", !chartsActive);
-      document.getElementById("ah-btn-table").classList.toggle("active", !chartsActive);
-      document.getElementById("ah-btn-charts").classList.toggle("active", chartsActive);
-      document.getElementById("ah-btn-table").setAttribute("aria-pressed", String(!chartsActive));
-      document.getElementById("ah-btn-charts").setAttribute("aria-pressed", String(chartsActive));
-      if (chartsActive) requestAnimationFrame(drawAhBpCharts);
-    }
-
-    function drawAhBpCharts() {
-      const days = ((window.APPLE_HEALTH_EXTRA && window.APPLE_HEALTH_EXTRA.days) || [])
-        .filter(d => d.bp_sys != null && d.bp_dia != null)
-        .slice().sort((a, b) => a.date.localeCompare(b.date));
-      if (!days.length) {
-        showNoDataInChart("ah-chart-sys", "No blood pressure readings from Apple Health yet");
-        showNoDataInChart("ah-chart-dias", "No blood pressure readings from Apple Health yet");
-        showNoDataInChart("ah-chart-pp", "No blood pressure readings from Apple Health yet");
-        return;
-      }
-      const chartRows = days.map(d => ({ ...d, pp: Math.round(d.bp_sys) - Math.round(d.bp_dia) }));
-      drawSingle(days, "ah-chart-sys", "bp_sys", "#58c8ff", "ah-meta-sys");
-      drawSingle(days, "ah-chart-dias", "bp_dia", "#7ee08f", "ah-meta-dias");
-      drawSingle(chartRows, "ah-chart-pp", "pp", "#ffb073", "ah-meta-pp");
-    }
-
-    function toggleManualBp() {
-      const wrap = document.getElementById("manual-bp-wrap");
-      const hero = document.getElementById("manual-bp-hero");
-      if (!wrap) return;
-      const collapsed = wrap.classList.toggle("collapsed");
-      if (hero) hero.setAttribute("aria-expanded", String(!collapsed));
-      if (!collapsed && allRawRows.length) requestAnimationFrame(renderDashboard);
-    }
-
     async function load() {
       let rows = [];
       try {
@@ -439,7 +319,6 @@
       if (window.HeartComparison) HeartComparison.render(document.getElementById("heart-comparison"), window.HEART_DATA || [], comparison);
       allRawRows = comparison.current.rows;
       renderDashboard();
-      renderAppleHealthBP();
     }
     load();
   </script>

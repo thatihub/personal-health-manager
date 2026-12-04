@@ -11,7 +11,6 @@ import json
 import os
 import subprocess
 import threading
-from datetime import datetime, timezone
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -24,6 +23,7 @@ from api.auth import AuthMixin
 from api.bp import BPMixin
 from api.core import CoreMixin
 from api.dexcom import DexcomMixin, auto_sync_loop
+from api.omron import OmronMixin
 from api.labs import LabsMixin
 from api.records import RecordsMixin
 from api.uploads import UploadsMixin
@@ -57,6 +57,7 @@ class DashboardHandler(
     UploadsMixin,
     RecordsMixin,
     DexcomMixin,
+    OmronMixin,
     SimpleHTTPRequestHandler,
 ):
 
@@ -76,6 +77,9 @@ class DashboardHandler(
             return
         if path == '/api/dexcom/callback':
             self._handle_dexcom_callback()
+            return
+        if path == '/api/omron/status':
+            self._handle_omron_status()
             return
         if path == '/api/storage-status':
             self._json(200, {'ok': True, **health_storage.status(config.HEALTH_DATA_DIR, config.HOSTED_RENDER)})
@@ -138,18 +142,6 @@ class DashboardHandler(
         super().do_HEAD()
 
     def do_POST(self) -> None:
-        if self.path == '/api/apple-health/request-refresh':
-            # Button on the Apple Health page: records a refresh request that
-            # the Muse watcher cron picks up (it re-exports from health-cli
-            # and rewrites activity/heart/sleep data files + status JSON).
-            # The request file itself is inert data, not executable content.
-            try:
-                payload = {'requested_at': datetime.now(timezone.utc).isoformat()}
-                (PROJECT_DIR / 'apple_health_refresh_request.json').write_text(json.dumps(payload))
-                self._json(200, {'ok': True, **payload})
-            except OSError:
-                self._json(500, {'ok': False, 'error': 'Could not record refresh request'})
-            return
         if self.path == '/api/dexcom/config':
             if self._require_admin_auth():
                 return
@@ -159,6 +151,16 @@ class DashboardHandler(
             if self._require_admin_auth():
                 return
             self._handle_dexcom_sync()
+            return
+        if self.path == '/api/omron/config':
+            if self._require_admin_auth():
+                return
+            self._handle_omron_config()
+            return
+        if self.path == '/api/omron/sync':
+            if self._require_admin_auth():
+                return
+            self._handle_omron_sync()
             return
         if self.path == '/api/admin/weight-entry':
             if self._require_admin_auth():

@@ -14,7 +14,7 @@
   // Build stamp shown at the top right of every page, next to the storage
   // pill. CONVENTION: bump on EVERY shipped build — "BUILD YYYY-MM-DD.N"
   // (.N increments within the day). Missing stamp = stale cached page.
-  var BUILD = "BUILD 2026-11-09.3";
+  var BUILD = "BUILD 2026-12-03.1";
 
   var PAGES = [
     { id: "home",         file: "index.html",               label: "Home",      icon: "🏠", accent: "#12a4d4", accent2: "#0d8bb8" },
@@ -23,7 +23,6 @@
     { id: "bp",           file: "bp.html",                  label: "BP",        icon: "❤️", accent: "#1bc471", accent2: "#0f9a57" },
     { id: "activity",     file: "activity.html",            label: "Apple Health", icon: "🍎", accent: "#fb923c", accent2: "#ea580c" },
     { id: "glucose",      file: "glucose.html",             label: "Glucose",   icon: "🩸", accent: "#38bdf8", accent2: "#0284c7" },
-    { id: "diabetes",     file: "diabetes-dashboard.html",  label: "Diabetes",  icon: "🩺", accent: "#9f7aea", accent2: "#7b5dd6" },
     { id: "composition",  file: "composition.html",         label: "Body Comp", icon: "📊", accent: "#1aa672", accent2: "#0f8368" },
     { id: "weight",       file: "weight.html",              label: "Weight",    icon: "⚖️", accent: "#60a5fa", accent2: "#3c84db" },
     { id: "medications",  file: "medications.html",         label: "Meds",      icon: "💊", accent: "#ef6f59", accent2: "#cf5541" },
@@ -38,7 +37,7 @@
     { id: "youtube",      file: "youtube-comments.html",    label: "YouTube",   icon: "▶️", accent: "#ff6b6b", accent2: "#d94f4f" },
     { id: "admin",        file: "admin.html",               label: "Admin",     icon: "⚙️", accent: "#14b8a6", accent2: "#0f8f82" }
   ];
-  var PRIMARY = ["home", "labs", "bioage", "bp", "glucose"];
+  var PRIMARY = ["home", "labs", "bioage", "bp", "composition"];
 
   var pageId = document.body.getAttribute("data-page") || "home";
   var page = PAGES.find(function (p) { return p.id === pageId; }) || PAGES[0];
@@ -118,80 +117,28 @@
     var finish = function () {
       if (done) return;
       done = true;
-      // Hard refresh for home-screen web apps (no keyboard for Cmd+Shift+R):
-      // fetch this page bypassing every cache, then rewrite the document.
-      // Plain location.reload() can serve a stale page from the browser's
-      // HTTP cache even with no-cache headers (seen Oct 18). This changes
-      // no URL, so the web app never leaves its scope (the ?fresh= white
-      // screen issue of Oct 16 is avoided).
-      var url = location.href.split('#')[0];
-      var fellBack = false;
-      var timer = null;
-      var fallback = function () {
-        if (fellBack) return;
-        fellBack = true;
-        if (timer) clearTimeout(timer);
-        location.reload();
-      };
-      try {
-        fetch(url, { cache: 'no-store', redirect: 'follow' }).then(function (resp) {
-          if (resp && resp.ok) return resp.text();
-          fallback();
-          return null;
-        }).then(function (html) {
-          if (html === null || html === undefined) return;
-          try {
-            if (timer) clearTimeout(timer);
-            fellBack = true;
-            document.open();
-            document.write(html);
-            document.close();
-          } catch (e) { fallback(); }
-        }).catch(fallback);
-        timer = setTimeout(fallback, 5000);
-      } catch (e) { fallback(); }
+      // Plain reload, NOT a URL-changing navigation: the server already
+      // sends Cache-Control: no-cache on everything, so a reload always
+      // revalidates and lands fresh — and a dock/home-screen web app can
+      // never treat its own reload as an out-of-scope navigation (a
+      // ?fresh= URL change left the web app on a white screen, Oct 16).
+      location.reload();
     };
-    var abort = function () {
-      // Server unreachable (e.g. Render free tier asleep): leave caches
-      // and the current page alone — clearing them first strands the
-      // reload on a white screen. Restore the button and say so.
-      refreshBtn.disabled = false;
-      refreshBtn.textContent = "⟳ Refresh";
-      try {
-        var n = document.createElement("div");
-        n.textContent = "Server not responding — keeping the current page. Try again in a moment.";
-        n.style.cssText = "position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#3a2b12;border:1px solid #e7ad53;color:#fff;border-radius:12px;padding:12px 14px;font-weight:600;";
-        document.body.appendChild(n);
-        setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 5000);
-      } catch (e) { /* ignore */ }
-    };
-    var clearAndReload = function () {
-      try {
-        var jobs = [];
-        if (window.caches && caches.keys) {
-          jobs.push(caches.keys().then(function (ks) {
-            return Promise.all(ks.map(function (k) { return caches.delete(k); }));
-          }));
-        }
-        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
-            return Promise.all(rs.map(function (r) { return r.unregister(); }));
-          }));
-        }
-        if (jobs.length) { Promise.all(jobs).then(finish, finish); setTimeout(finish, 1200); }
-        else finish();
-      } catch (e) { finish(); }
-    };
-    // Reachability check FIRST: wiping caches while the server is down
-    // leaves the reload with nothing to load -> white screen.
     try {
-      var ping = fetch(location.href.split("#")[0], { method: "HEAD", cache: "no-store", redirect: "follow" });
-      var timer = new Promise(function (_, reject) { setTimeout(function () { reject(new Error("timeout")); }, 9000); });
-      Promise.race([ping, timer]).then(function (resp) {
-        if (resp && resp.ok) clearAndReload();
-        else abort();
-      }, abort);
-    } catch (e) { abort(); }
+      var jobs = [];
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+        }));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }));
+      }
+      if (jobs.length) { Promise.all(jobs).then(finish, finish); setTimeout(finish, 1200); }
+      else finish();
+    } catch (e) { finish(); }
   });
   topbar.appendChild(refreshBtn);
 
