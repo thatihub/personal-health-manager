@@ -711,12 +711,14 @@
           const flag = verdict.flag ? `<span class="range-flag">${verdict.flag}</span>` : "";
           return `<td class="num"><span class="value-pill ${verdict.state}">${val}${flag}</span></td>`;
         }).join("");
-        const noteBtn = d.contextNote
+        const panelKey = tableId.replace(/^table-/, "");
+        const panelNote = d.contextNotes ? d.contextNotes[panelKey] : null;
+        const noteBtn = panelNote
           ? ` <button type="button" class="ctx-note-btn" aria-label="Note for this test" title="Note for this test">ⓘ</button>`
           : "";
         const mainRow = `<tr><td class="date-cell">${fmtMonthYear(d.date)}${noteBtn}</td>${cells}</tr>`;
-        const noteRow = d.contextNote
-          ? `<tr class="ctx-note-row hidden"><td colspan="${columns.length + 1}">ⓘ ${escapeHtml(d.contextNote)}</td></tr>`
+        const noteRow = panelNote
+          ? `<tr class="ctx-note-row hidden"><td colspan="${columns.length + 1}">ⓘ ${escapeHtml(panelNote)}</td></tr>`
           : "";
         return mainRow + noteRow;
       }).join("");
