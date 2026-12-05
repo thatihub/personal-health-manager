@@ -609,6 +609,7 @@ def build_dashboard_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "psa": row["psa_ng_ml"],
                 "hcv": row["hcv_antibody"],
                 "notes": row["notes"],
+                "contextNote": row.get("context_note"),
             }
         )
     return dash

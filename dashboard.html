@@ -6,6 +6,18 @@
   <title>Prakash Lab Trends (2023-2026)</title>
   
   <link rel="stylesheet" href="./static/css/theme.css" />
+  <style>
+    .ctx-note-btn {
+      border: none; background: none; cursor: pointer;
+      font-size: 15px; line-height: 1; padding: 2px 4px;
+      color: #b45309; vertical-align: baseline;
+    }
+    .ctx-note-row td {
+      text-align: left; font-size: 13px; line-height: 1.5;
+      color: var(--ink, inherit); background: rgba(245, 158, 11, 0.12);
+      padding: 8px 12px;
+    }
+  </style>
   <script src="./static/js/app.js"></script>
   <script src="./static/js/charts.js"></script>
 </head>
@@ -393,9 +405,9 @@
     function latestAvailable(field) {
       for (let i = data.length - 1; i >= 0; i--) {
         const v = data[i][field];
-        if (v !== null && v !== undefined) return v;
+        if (v !== null && v !== undefined) return { value: v, date: data[i].date };
       }
-      return "-";
+      return { value: "-", date: null };
     }
 
     const latest = data[data.length - 1];
@@ -411,10 +423,11 @@
     ];
 
     const kpiRoot = document.getElementById("kpis");
-    kpis.forEach(([label, value]) => {
+    kpis.forEach(([label, latest]) => {
       const div = document.createElement("div");
       div.className = "card kpi";
-      div.innerHTML = `<div class="label">${label}</div><div class="value">${value}</div>`;
+      const dateLine = latest.date ? `<div class="kpi-sub">${fmtLongDate(latest.date)}</div>` : "";
+      div.innerHTML = `<div class="label">${label}</div><div class="value">${latest.value}</div>${dateLine}`;
       kpiRoot.appendChild(div);
     });
 
@@ -489,6 +502,9 @@
     }
 
     function fmt(v) { return v === null || v === undefined ? "-" : v; }
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
     const REFERENCE_RANGES = {
       hba1c: { type: "max_only", max: 5.6 },
       glucose: { type: "between", min: 70, max: 99 },
@@ -694,9 +710,25 @@
           const flag = verdict.flag ? `<span class="range-flag">${verdict.flag}</span>` : "";
           return `<td class="num"><span class="value-pill ${verdict.state}">${val}${flag}</span></td>`;
         }).join("");
-        return `<tr><td class="date-cell">${fmtMonthYear(d.date)}</td>${cells}</tr>`;
+        const noteBtn = d.contextNote
+          ? ` <button type="button" class="ctx-note-btn" aria-label="Note for this test" title="Note for this test">ⓘ</button>`
+          : "";
+        const mainRow = `<tr><td class="date-cell">${fmtMonthYear(d.date)}${noteBtn}</td>${cells}</tr>`;
+        const noteRow = d.contextNote
+          ? `<tr class="ctx-note-row hidden"><td colspan="${columns.length + 1}">ⓘ ${escapeHtml(d.contextNote)}</td></tr>`
+          : "";
+        return mainRow + noteRow;
       }).join("");
     }
+
+    document.addEventListener("click", (event) => {
+      const btn = event.target.closest(".ctx-note-btn");
+      if (!btn) return;
+      const noteRow = btn.closest("tr")?.nextElementSibling;
+      if (noteRow && noteRow.classList.contains("ctx-note-row")) {
+        noteRow.classList.toggle("hidden");
+      }
+    });
 
     fillTable("table-glycemic", ["hba1c", "glucose", "cPeptide"]);
     fillTable("table-lipids", ["totalChol", "ldl", "hdl", "triglycerides", "vldl", "ldlHdlRatio", "tgHdl"]);
