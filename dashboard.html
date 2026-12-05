@@ -681,6 +681,7 @@
           return raw !== null && raw !== undefined;
         });
       });
+      rowsWithData.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
       tbody.innerHTML = rowsWithData.map(d => {
         const cells = columns.map(col => {
